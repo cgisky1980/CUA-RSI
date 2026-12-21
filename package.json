@@ -1,16 +1,20 @@
 {
-  "name": "handvolution",
+  "name": "cua-rsi",
   "version": "0.2.0",
-  "description": "Give any AI agent hands that evolve — remote-taught once, locally replayed for free. MCP server + CLI that turns desktop tasks into versioned, self-tested window scripts.",
+  "description": "CUA-RSI — Computer Use Agent with Recursive Self-Improvement. Remote-taught once, locally replayed for free: an MCP server + CLI that turn desktop tasks into versioned, self-tested window scripts.",
   "keywords": [
+    "cua",
+    "computer-use",
+    "computer-use-agent",
+    "rsi",
+    "recursive-self-improvement",
+    "self-evolving",
     "mcp",
     "mcp-server",
-    "computer-use",
     "desktop-automation",
     "windows",
     "uia",
     "ai-agents",
-    "self-evolving",
     "local-first",
     "cli",
     "claude",
@@ -18,17 +22,17 @@
   ],
   "license": "MIT",
   "author": "CG Wing",
-  "homepage": "https://github.com/cgisky1980/handvolution#readme",
+  "homepage": "https://github.com/cgisky1980/CUA-RSI#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/cgisky1980/handvolution.git"
+    "url": "git+https://github.com/cgisky1980/CUA-RSI.git"
   },
   "bugs": {
-    "url": "https://github.com/cgisky1980/handvolution/issues"
+    "url": "https://github.com/cgisky1980/CUA-RSI/issues"
   },
   "main": "index.cjs",
   "bin": {
-    "handvolution": "bin/handvolution.cjs"
+    "cua-rsi": "bin/cua-rsi.cjs"
   },
   "files": [
     "index.cjs",
@@ -39,7 +43,7 @@
     "LICENSE"
   ],
   "scripts": {
-    "check": "node --check index.cjs && node --check bin/handvolution.cjs && node --check window-cli/engine.cjs && node --check window-cli/direct-runner.cjs && node --check window-cli/lib/tree.cjs"
+    "check": "node --check index.cjs && node --check bin/cua-rsi.cjs && node --check window-cli/engine.cjs && node --check window-cli/direct-runner.cjs && node --check window-cli/lib/tree.cjs"
   },
   "engines": {
     "node": ">=18"

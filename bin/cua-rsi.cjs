@@ -2,12 +2,12 @@
 'use strict'
 
 /**
- * Handvolution CLI.
+ * CUA-RSI CLI — Computer Use Agent with Recursive Self-Improvement.
  *
  * 用法：
- *   handvolution mcp [--driver <cua-driver 可执行文件>] [-- <cua-driver args...>]
- *   handvolution direct [--driver <cua-driver 可执行文件>]
- *   handvolution --help | --version
+ *   cua-rsi mcp [--driver <cua-driver 可执行文件>] [-- <cua-driver args...>]
+ *   cua-rsi direct [--driver <cua-driver 可执行文件>]
+ *   cua-rsi --help | --version
  *
  * 驱动解析顺序：--driver → CUA_DRIVER_PATH → AI00X_CUA_DRIVER → PATH 上的 cua-driver。
  * window-cli 数据目录（保存的脚本/清单）：AI00X_WINDOW_CLI_DIR → CUA_WINDOW_CLI_DIR →
@@ -21,26 +21,26 @@ const { spawn } = require('node:child_process')
 const PKG_ROOT = path.resolve(__dirname, '..')
 const VERSION = require('../package.json').version
 
-const USAGE = `handvolution ${VERSION}
-Give any AI agent hands that evolve.
+const USAGE = `cua-rsi ${VERSION}
+Computer Use Agent with Recursive Self-Improvement.
 
-Handvolution is an MCP proxy + deterministic window-CLI runner. It narrows the upstream
-cua-driver catalog to three tools (window_cli, window_cli_save_script, window_vision) and
-replays saved, self-tested per-window scripts with zero LLM calls.
+CUA-RSI is an MCP proxy + deterministic window-CLI runner. It narrows the upstream
+cua-driver catalog to three tools (window_cli, window_cli_save_script, window_vision)
+and replays saved, self-tested per-window skills locally with zero LLM calls.
 
 Usage:
-  handvolution mcp [--driver <path>] [-- <cua-driver args...>]
+  cua-rsi mcp [--driver <path>] [-- <cua-driver args...>]
       Run the stdio MCP server (default upstream args: mcp).
-  handvolution direct [--driver <path>]
+  cua-rsi direct [--driver <path>]
       Read one JSON request from stdin { command, args?, pid?, window_id?, app? },
-      replay a saved window script with no model in the loop; prints one JSON line
+      replay a saved window skill with no model in the loop; prints one JSON line
       { ok, text|error } to stdout.
-  handvolution --help | --version
+  cua-rsi --help | --version
 
 Environment:
   CUA_DRIVER_PATH        Path to the cua-driver executable (takes priority over PATH)
   AI00X_CUA_DRIVER       Same as above (Ai00-X compatible)
-  AI00X_WINDOW_CLI_DIR   Data dir for saved window scripts & manifests
+  AI00X_WINDOW_CLI_DIR   Data dir for saved window skills & manifests
   CUA_WINDOW_CLI_DIR     Same, for standalone use (default: ~/.cua/window-cli)
   AI00_CUA_LOCAL_ONLY=1  Expose only window_cli (slim mode for local small models)
 
@@ -153,7 +153,7 @@ function runEntry(script, driverArgs, driver, base) {
     env: standaloneEnv(base),
   })
   child.on('error', error => {
-    process.stderr.write(`handvolution: ${String(error && error.message ? error.message : error)}\n`)
+    process.stderr.write(`cua-rsi: ${String(error && error.message ? error.message : error)}\n`)
     process.exit(1)
   })
   child.on('exit', (code, signal) => {
@@ -176,19 +176,19 @@ function main() {
   try {
     parsed = parseCommand(argv)
   } catch (error) {
-    process.stderr.write(`handvolution: ${error.message}\n`)
+    process.stderr.write(`cua-rsi: ${error.message}\n`)
     process.exit(2)
   }
   const { command, driver: explicitDriver, trailing } = parsed
   if (command !== 'mcp' && command !== 'direct') {
-    process.stderr.write(`handvolution: unknown command "${command}"\n\n${USAGE}`)
+    process.stderr.write(`cua-rsi: unknown command "${command}"\n\n${USAGE}`)
     process.exit(2)
   }
   let driver
   try {
     driver = resolveDriver(explicitDriver)
   } catch (error) {
-    process.stderr.write(`handvolution: ${error.message}\n`)
+    process.stderr.write(`cua-rsi: ${error.message}\n`)
     process.exit(2)
   }
   if (command === 'mcp') {
