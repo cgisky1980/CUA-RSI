@@ -65,6 +65,15 @@ Usage:
       "ESCALATE: ..." when it cannot handle the task, which escalates to the teacher.
   cua-rsi config [show] [--json]
       Show effective teacher/local provider configuration (API keys masked).
+  cua-rsi visual status [--json]
+      Show local visual JEV runtime status (model, memory, OCR).
+  cua-rsi visual ground --image <png> --instruction <text> [--target-text <text>]
+      [--candidates '<json>'] [--threshold 0.6] [--memory <npz>] [--json]
+      Local visual JEV: pick the target control among candidates (or OCR text boxes).
+  cua-rsi visual remember --image <png> --target-text <text>
+      (--bbox x0,y0,x1,y1 | --box-px x0,y0,x1,y1 | --click x,y [--width 48 --height 48])
+      [--instruction <text>] [--source teacher] [--memory <npz>] [--json]
+      Store a verified control crop as a visual exemplar (remote-teacher memory; no retrain).
   cua-rsi --help | --version
 
 Environment:
@@ -82,6 +91,12 @@ Environment:
   CUA_RSI_MODELS_DIR     JEV weight cache dir (default: ~/.cua/models)
   CUA_RSI_BIN_DIR        jev_hidden cache dir (default: ~/.cua/bin)
   CUA_RSI_JEV_EXTRACTOR  Override path to the rwkv-rsv jev_hidden binary
+  CUA_RSI_VISUAL_CMD     Full command line for visual_jev_runtime.py --serve (overrides auto-detect)
+  CUA_RSI_VISUAL_SCRIPT  Path to visual_jev_runtime.py (default: sibling client/scripts/... when present)
+  CUA_RSI_VISUAL_PYTHON  Python executable for the visual JEV runtime
+  CUA_RSI_VISUAL_VISION_DIR / CUA_RSI_VISUAL_CHECKPOINT / CUA_RSI_VISUAL_MEMORY
+                         Visual JEV SigLIP2 dir / fusion checkpoint / exemplar memory npz
+  CUA_RSI_VISUAL_THRESHOLD  Default needs-teacher confidence threshold (default 0.6)
   AI00_CUA_LOCAL_ONLY=1  Expose only window_cli (slim mode for local small models)
 
 Prerequisite: cua-driver (from https://github.com/trycua/cua) installed and on PATH,
@@ -164,7 +179,7 @@ function parseCommand(argv) {
       if (!result.driver) throw new Error('--driver requires a path')
       continue
     }
-    const valueOption = /^--(text|hidden|head|extractor|app|pid|window-id|command|args)(?:=(.*))?$/.exec(token)
+    const valueOption = /^--(text|hidden|head|extractor|app|pid|window-id|command|args|image|target-text|candidates|threshold|bbox|box-px|click|width|height|instruction|memory|source|max-candidates)(?:=(.*))?$/.exec(token)
     if (valueOption) {
       let value = valueOption[2]
       if (value === undefined) {
@@ -472,6 +487,100 @@ async function runJev(args, parsed) {
   process.exit(2)
 }
 
+function parseNumberList(raw, expected, name) {
+  if (raw === undefined || raw === null || String(raw).trim() === '') return undefined
+  const list = String(raw).split(/[,\s]+/).filter(Boolean).map(Number)
+  if (list.length !== expected || !list.every(Number.isFinite)) {
+    throw new Error(`--${name} must be ${expected} numbers (got "${raw}")`)
+  }
+  return list
+}
+
+async function runVisual(args, parsed) {
+  const visual = require(path.join(PKG_ROOT, 'lib', 'visual.cjs'))
+  const action = args[0] || 'status'
+  const options = parsed.options || {}
+  const env = { ...process.env }
+  if (options.memory) env.CUA_RSI_VISUAL_MEMORY = path.resolve(options.memory)
+  try {
+    if (action === 'status') {
+      const res = await visual.visualStatus({ env })
+      if (parsed.json) {
+        process.stdout.write(JSON.stringify(res, null, 2) + '\n')
+      } else {
+        process.stdout.write([
+          `Visual JEV: device=${res.device} features=${res.model.features} checkpoint=${res.model.checkpoint}`,
+          `  memory: ${res.memory_exemplars} exemplars / ${res.memory_names} names @ ${res.memory_path}`,
+          `  ocr: ${res.ocr_enabled ? 'enabled' : 'disabled'}  threshold: ${res.default_threshold}`,
+        ].join('\n') + '\n')
+      }
+      return
+    }
+    if (action === 'ground' || action === 'remember') {
+      if (!options.image) throw new Error(`visual ${action} requires --image <png>`)
+      const imagePath = path.resolve(options.image)
+      if (!fs.existsSync(imagePath)) throw new Error(`image not found: ${imagePath}`)
+      const instruction = options.instruction || options.text || ''
+      const targetText = options['target-text']
+      if (action === 'ground') {
+        if (!instruction && !targetText) throw new Error('visual ground requires --instruction or --target-text')
+        const payload = { image_path: imagePath, instruction: instruction || targetText }
+        if (targetText) payload.target_text = targetText
+        if (options.candidates) {
+          let raw = options.candidates
+          if (String(raw).startsWith('@')) raw = fs.readFileSync(String(raw).slice(1), 'utf8')
+          payload.candidates = JSON.parse(raw)
+        }
+        if (options.threshold !== undefined) payload.threshold = Number(options.threshold)
+        if (options['max-candidates'] !== undefined) payload.max_candidates = Number(options['max-candidates'])
+        const res = await visual.visualGround(payload, { env })
+        if (parsed.json) {
+          process.stdout.write(JSON.stringify(res, null, 2) + '\n')
+        } else {
+          const lines = [
+            `visual_jev ground: selected=${res.selected} confidence=${(res.confidence * 100).toFixed(1)}% margin=${(res.margin * 100).toFixed(1)}% needs_teacher=${res.needs_teacher} threshold=${res.threshold}`,
+            `  target="${res.target_text}" bbox_px=[${res.bbox_px.join(', ')}] center_px=[${res.center_px.join(', ')}] screenshot=${res.image_size.join('x')}`,
+            `  memory: seen=${res.memory.seen} exemplars=${res.memory.exemplars} names=${res.memory.names}`,
+          ]
+          for (const cand of res.candidates || []) {
+            lines.push(`  #${cand.index} prob=${(cand.prob * 100).toFixed(1)}% center_px=[${cand.center_px.join(', ')}] ocr="${String(cand.ocr_text || '').slice(0, 80)}"`)
+          }
+          process.stdout.write(lines.join('\n') + '\n')
+        }
+        return
+      }
+      if (!targetText && !instruction) throw new Error('visual remember requires --target-text (or --instruction)')
+      const payload = { image_path: imagePath, target_text: targetText, instruction }
+      if (!payload.target_text) delete payload.target_text
+      if (options.bbox !== undefined) payload.bbox = parseNumberList(options.bbox, 4, 'bbox')
+      if (options['box-px'] !== undefined) payload.box_px = parseNumberList(options['box-px'], 4, 'box-px')
+      if (options.click !== undefined) {
+        const [x, y] = parseNumberList(options.click, 2, 'click')
+        payload.click = { x, y, width: Number(options.width) || 48, height: Number(options.height) || 48 }
+      } else if (options.width !== undefined) {
+        payload.width = Number(options.width)
+      }
+      if (options.height !== undefined) payload.height = Number(options.height)
+      if (options.source) payload.source = options.source
+      const res = await visual.visualRemember(payload, { env })
+      if (parsed.json) {
+        process.stdout.write(JSON.stringify(res, null, 2) + '\n')
+      } else {
+        process.stdout.write(`visual_jev remember: target="${res.display}" exemplars_for_name=${res.exemplars_for_name} deduplicated=${res.deduplicated} memory=${res.memory_exemplars} exemplars/${res.memory_names} names @ ${res.memory_path}\n`)
+      }
+      return
+    }
+    throw new Error(`unknown visual action "${action}" (use: status | ground | remember)`)
+  } catch (error) {
+    const message = error && error.message ? error.message : String(error)
+    if (parsed.json) process.stdout.write(JSON.stringify({ ok: false, error: message }, null, 2) + '\n')
+    process.stderr.write(`cua-rsi: visual ${action} failed: ${message}\n`)
+    process.exitCode = 1
+  } finally {
+    visual.shutdown()
+  }
+}
+
 function runConfig(args, parsed) {
   const { loadConfig, providerReady, redact } = require(path.join(PKG_ROOT, 'lib', 'config.cjs'))
   const action = args[0] || 'show'
@@ -650,6 +759,10 @@ async function main() {
   }
   if (command === 'config') {
     runConfig(rest, parsed)
+    return
+  }
+  if (command === 'visual') {
+    await runVisual(rest, parsed)
     return
   }
   if (command === 'teach' || command === 'run') {
