@@ -49,8 +49,12 @@ Usage:
       Print the exact prompt the JEV backbone expects (for external extractors).
   cua-rsi jev decide [--text <text>] [--hidden <file>] [--head route|action|args] [--extractor <bin>] [--json]
       Score the CUA heads (or one head) over a 768-dim RWKV-0.1B mean-hidden vector.
-      --hidden reads { "hidden": [...] } / [...] JSON, or set CUA_RSI_JEV_EXTRACTOR
-      to the rwkv-rsv jev_hidden binary and pass --text to extract hidden on the fly.
+      --hidden reads { "hidden": [...] } / [...] JSON. With --text (or text) and no
+      --hidden, hidden is extracted on the fly: missing RWKV-0.1B weights are
+      auto-downloaded to ~/.cua/models/rwkv (sha256-checked, ModelScope -> HF), and
+      the jev_hidden extractor is auto-downloaded (Windows x64) or built from rwkv-rsv.
+  cua-rsi jev setup [--force]
+      Pre-download/verify the JEV weights and extractor (skip / re-download with --force).
   cua-rsi --help | --version
 
 Environment:
@@ -60,7 +64,9 @@ Environment:
   CUA_WINDOW_CLI_DIR     Same, for standalone use (default: ~/.cua/window-cli)
   CUA_RSI_ALLOW_WRITE=1  Skip the MCP elicitation approval gate for write commands
   CUA_RSI_JEV_HEADS      Directory of JEV head JSON files (default: bundled jev/heads)
-  CUA_RSI_JEV_EXTRACTOR  rwkv-rsv jev_hidden binary that prints {"hidden":[...],"tokens":N}
+  CUA_RSI_MODELS_DIR     JEV weight cache dir (default: ~/.cua/models)
+  CUA_RSI_BIN_DIR        jev_hidden cache dir (default: ~/.cua/bin)
+  CUA_RSI_JEV_EXTRACTOR  Override path to the rwkv-rsv jev_hidden binary
   AI00_CUA_LOCAL_ONLY=1  Expose only window_cli (slim mode for local small models)
 
 Prerequisite: cua-driver (from https://github.com/trycua/cua) installed and on PATH,
@@ -119,7 +125,7 @@ function resolveDriver(explicit) {
 function parseCommand(argv) {
   const command = argv[0]
   const rest = argv.slice(1)
-  const result = { command, driver: '', rest: [], json: false, options: {} }
+  const result = { command, driver: '', rest: [], json: false, force: false, options: {} }
   let afterSeparator = false
   for (let i = 0; i < rest.length; i += 1) {
     const token = rest[i]
@@ -156,6 +162,10 @@ function parseCommand(argv) {
     }
     if (token === '--json') {
       result.json = true
+      continue
+    }
+    if (token === '--force') {
+      result.force = true
       continue
     }
     if (token === '--help' || token === '-h') {
@@ -331,7 +341,7 @@ function runSkills(args, parsed) {
   process.exit(2)
 }
 
-function runJev(args, parsed) {
+async function runJev(args, parsed) {
   const jev = require(path.join(PKG_ROOT, 'lib', 'jev.cjs'))
   const action = args[0] || 'heads'
   const options = parsed.options || {}
@@ -374,6 +384,30 @@ function runJev(args, parsed) {
     return
   }
 
+  if (action === 'setup') {
+    try {
+      const log = line => process.stderr.write(`${line}\n`)
+      const extractor = await jev.ensureExtractor({ force: parsed.force, log })
+      const weights = await jev.ensureWeights({ force: parsed.force, log })
+      const manifest = jev.readManifest()
+      if (parsed.json) {
+        process.stdout.write(JSON.stringify({ extractor, weights, manifest }, null, 2) + '\n')
+      } else {
+        process.stdout.write([
+          'JEV ready',
+          `  heads: ${manifest && manifest.model_version ? manifest.model_version : '(bundled)'}`,
+          `  extractor: ${extractor}`,
+          `  model: ${weights.model}`,
+          `  vocab: ${weights.vocab}`,
+        ].join('\n') + '\n')
+      }
+    } catch (error) {
+      process.stderr.write(`cua-rsi: jev setup failed: ${error && error.message ? error.message : String(error)}\n`)
+      process.exit(1)
+    }
+    return
+  }
+
   if (action === 'decide') {
     const text = options.text !== undefined ? options.text : args.slice(1).join(' ')
     let hidden
@@ -385,7 +419,7 @@ function runJev(args, parsed) {
         process.stderr.write('cua-rsi: jev decide requires --text <text> when extracting hidden with an extractor\n')
         process.exit(2)
       }
-      hidden = jev.extractHidden(text, { extractor: options.extractor })
+      hidden = await jev.extractHidden(text, { extractor: options.extractor })
       hiddenSource = 'extractor'
     }
     const dir = jev.headsDir(process.env)
@@ -411,7 +445,7 @@ function runJev(args, parsed) {
     return
   }
 
-  process.stderr.write(`cua-rsi: unknown jev action "${action}" (use: heads | prompt | decide)\n`)
+  process.stderr.write(`cua-rsi: unknown jev action "${action}" (use: heads | prompt | decide | setup)\n`)
   process.exit(2)
 }
 
@@ -431,7 +465,7 @@ function runEntry(script, driverArgs, driver, base) {
   })
 }
 
-function main() {
+async function main() {
   const argv = process.argv.slice(2)
   if (!argv.length || argv[0] === '--help' || argv[0] === '-h') {
     process.stdout.write(USAGE)
@@ -454,7 +488,7 @@ function main() {
     return
   }
   if (command === 'jev') {
-    runJev(rest, parsed)
+    await runJev(rest, parsed)
     return
   }
   if (command !== 'mcp' && command !== 'direct') {
@@ -479,4 +513,7 @@ function main() {
   runEntry(path.join(PKG_ROOT, 'window-cli', 'direct-runner.cjs'), rest.length ? rest : ['mcp'], driver, process.env)
 }
 
-main()
+main().catch(error => {
+  process.stderr.write(`cua-rsi: ${error && error.message ? error.message : String(error)}\n`)
+  process.exit(1)
+})

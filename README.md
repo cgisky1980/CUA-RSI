@@ -71,26 +71,29 @@ The heads are trained and evolved from real telemetry: verified skill runs (`out
 
 > **Open-source in this repo:** `jev/manifest.json` + `jev/heads/*` (release `jev-zh-01b-r41`: the 3 CUA heads + 7 general heads) and a zero-dependency runtime — `cua-rsi jev heads | prompt | decide`. The RWKV-0.1B backbone runs through [rwkv-rsv](https://github.com/cgisky1980/rwkv-rsv) (new `examples/jev_hidden.rs`). The closed-loop training/rollout pipeline (`jev-evolve` + verified Ai00-X telemetry) stays in Ai00-X.
 
-Run the full local decision path yourself:
+Run the full local decision path yourself — **no manual weight setup needed**:
 
 ```bash
-# 1. list the bundled heads (model version, labels)
+# 1. list the bundled heads (model version, labels) — already in jev/heads, no download
 cua-rsi jev heads
 
-# 2. build the RWKV-0.1B hidden extractor from rwkv-rsv (one-time)
-git clone --depth 1 https://github.com/cgisky1980/rwkv-rsv ../rwkv-rsv
-(cd ../rwkv-rsv && cargo build --release --example jev_hidden)
+# 2. optional: pre-download / verify weights + extractor (idempotent, sha256-checked)
+cua-rsi jev setup
 
-# 3. score a request with the real 0.1B backbone
-MODEL_PATH=router-0.1B-int8.st VOCAB_JSON=vocab.json \
-  cua-rsi jev decide --text "打开QQ看看RWKV技术研发群最新消息" \
-  --extractor ../rwkv-rsv/target/release/examples/jev_hidden
+# 3. score a request; missing weights are auto-downloaded on first run
+cua-rsi jev decide --text "打开QQ看看RWKV技术研发群最新消息"
+#   [jev] downloading jev_hidden-windows-x86_64.exe (v0.4.0) ...
+#   [jev] downloading router-0.1B-int8.st from modelscope.cn ...
+#   [jev] downloading vocab.json from modelscope.cn ...
 # cua_route   → cua      (100.0%)  other=0.0% cua=100.0%
 # cua_action  → read     (100.0%)  read=100.0% write=0.0% control=0.0%
 # cua_args    → complete (92.1%)   complete=92.1% missing=7.9%
 ```
 
-Precomputed vectors work too: `cua-rsi jev decide --hidden hidden.json [--json]`.
+- **Initial JEV heads are bundled** (`jev/heads/*`, `jev/manifest.json`) — nothing to download.
+- **RWKV-0.1B weights** (`router-0.1B-int8.st` ≈251 MB + `vocab.json`) are auto-downloaded to `~/.cua/models/rwkv/` from ModelScope → HuggingFace, verified against `model_sha256` / `vocab_sha256` in the manifest.
+- **Extractor**: a prebuilt `jev_hidden` binary (Windows x64, sha256-checked) is auto-downloaded to `~/.cua/bin/`; on other platforms build it once from [rwkv-rsv](https://github.com/cgisky1980/rwkv-rsv) (`cargo build --release --example jev_hidden`) and pass `--extractor <path>` or set `CUA_RSI_JEV_EXTRACTOR`.
+- Precomputed vectors work too: `cua-rsi jev decide --hidden hidden.json [--json]`.
 
 ---
 
@@ -274,6 +277,8 @@ cua-rsi --help | --version
 | `AI00X_WINDOW_CLI_DIR` | Skill data dir override (Ai00-X compatible) |
 | `CUA_RSI_ALLOW_WRITE=1` | Skip the MCP elicitation approval gate for write commands (trusted local setups only) |
 | `CUA_RSI_JEV_HEADS` | Folder of JEV head JSON files (default: bundled `jev/heads/`) |
+| `CUA_RSI_MODELS_DIR` | JEV weight cache dir (default `~/.cua/models`, weights under `rwkv/`) |
+| `CUA_RSI_BIN_DIR` | `jev_hidden` extractor cache dir (default `~/.cua/bin`) |
 | `CUA_RSI_JEV_EXTRACTOR` | Path to the `rwkv-rsv` `jev_hidden` binary for on-the-fly hidden extraction |
 | `AI00_CUA_LOCAL_ONLY=1` | Expose only `window_cli` — slim mode for local small models |
 
@@ -307,7 +312,7 @@ Those automate websites through the DOM. CUA-RSI automates **native desktop appl
 JEV is CUA-RSI's local decision-head stack on a **0.1B RWKV (G1N Int8)** backbone: route (other/cua), action (read/write/control), args (complete/missing) and general routing heads share a single forward pass. It runs locally in milliseconds and is retrained from verified telemetry — 0.1B is small enough to be free, large enough to route accurately.
 
 **Can I run JEV without Ai00-X?**
-Yes. The heads and manifest ship in `jev/`, and `cua-rsi jev decide` scores them locally. You only need the RWKV-0.1B weights (`router-0.1B-int8.st` + `vocab.json`) and the `rwkv-rsv` `jev_hidden` extractor binary; or pass your own 768-dim vector with `--hidden`.
+Yes. The heads and manifest ship in `jev/`. On first `cua-rsi jev decide --text ...` (Windows x64), CUA-RSI auto-downloads the `jev_hidden` extractor and the RWKV-0.1B weights (`router-0.1B-int8.st` + `vocab.json`, ~251 MB) into `~/.cua/`, verified by sha256 from the manifest; `cua-rsi jev setup` pre-fetches them. On macOS/Linux build the extractor once from [rwkv-rsv](https://github.com/cgisky1980/rwkv-rsv) and pass `--extractor`. Or pass your own 768-dim vector with `--hidden`.
 
 **Do I need a GPU or a local model?**
 No. Replay is pure Node.js. The JEV brain lives in the Ai00-X runtime and runs on CPU; the backbone engine is open source in [rwkv-rsv](https://github.com/cgisky1980/rwkv-rsv).

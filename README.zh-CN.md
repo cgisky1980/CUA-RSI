@@ -71,26 +71,29 @@ CUA-RSI 的决策层是 **JEV**——以 **0.1B RWKV（G1N Int8）为主干**，
 
 > **本仓库已开源**：`jev/manifest.json` + `jev/heads/*`（发布版 `jev-zh-01b-r41`：3 个 CUA 头 + 7 个通用头）以及零依赖运行时 `cua-rsi jev heads | prompt | decide`。RWKV-0.1B 主干通过 [rwkv-rsv](https://github.com/cgisky1980/rwkv-rsv) 运行（新增 `examples/jev_hidden.rs`）；训练/灰度发布闭环（`jev-evolve` + 已验收的 Ai00-X 遥测）留在 Ai00-X。
 
-自己跑通本地决策链路：
+自己跑通本地决策链路——**无需手动准备权重**：
 
 ```bash
-# 1. 列出内置决策头（模型版本、标签）
+# 1. 列出内置决策头（模型版本、标签）——已在 jev/heads 内置，无需下载
 cua-rsi jev heads
 
-# 2. 编译 rwkv-rsv 的 RWKV-0.1B hidden 提取器（一次性）
-git clone --depth 1 https://github.com/cgisky1980/rwkv-rsv ../rwkv-rsv
-(cd ../rwkv-rsv && cargo build --release --example jev_hidden)
+# 2. 可选：预下载/校验权重与提取器（幂等，带 sha256 校验）
+cua-rsi jev setup
 
-# 3. 用真实 0.1B 主干给请求打分
-MODEL_PATH=router-0.1B-int8.st VOCAB_JSON=vocab.json \
-  cua-rsi jev decide --text "打开QQ看看RWKV技术研发群最新消息" \
-  --extractor ../rwkv-rsv/target/release/examples/jev_hidden
+# 3. 给请求打分；首次运行缺少权重时会自动下载
+cua-rsi jev decide --text "打开QQ看看RWKV技术研发群最新消息"
+#   [jev] downloading jev_hidden-windows-x86_64.exe (v0.4.0) ...
+#   [jev] downloading router-0.1B-int8.st from modelscope.cn ...
+#   [jev] downloading vocab.json from modelscope.cn ...
 # cua_route   → cua      (100.0%)  other=0.0% cua=100.0%
 # cua_action  → read     (100.0%)  read=100.0% write=0.0% control=0.0%
 # cua_args    → complete (92.1%)   complete=92.1% missing=7.9%
 ```
 
-也可以直接给预计算向量：`cua-rsi jev decide --hidden hidden.json [--json]`。
+- **初始 JEV 决策头随仓库内置**（`jev/heads/*`、`jev/manifest.json`）——无需下载。
+- **RWKV-0.1B 权重**（`router-0.1B-int8.st` ≈251 MB + `vocab.json`）自动下载到 `~/.cua/models/rwkv/`，源为 ModelScope → HuggingFace 回退，按 manifest 的 `model_sha256` / `vocab_sha256` 校验。
+- **提取器**：预编译 `jev_hidden`（Windows x64，sha256 校验）自动下载到 `~/.cua/bin/`；其他平台可从 [rwkv-rsv](https://github.com/cgisky1980/rwkv-rsv) 编译一次（`cargo build --release --example jev_hidden`），再用 `--extractor <path>` 或 `CUA_RSI_JEV_EXTRACTOR` 指定。
+- 也可以直接给预计算向量：`cua-rsi jev decide --hidden hidden.json [--json]`。
 
 ---
 
@@ -274,6 +277,8 @@ cua-rsi --help | --version
 | `AI00X_WINDOW_CLI_DIR` | 技能数据目录覆盖（Ai00-X 兼容） |
 | `CUA_RSI_ALLOW_WRITE=1` | 跳过写命令的 MCP elicitation 审批门（仅限可信本机环境） |
 | `CUA_RSI_JEV_HEADS` | JEV 决策头 JSON 目录（默认：内置 `jev/heads/`） |
+| `CUA_RSI_MODELS_DIR` | JEV 权重缓存目录（默认 `~/.cua/models`，权重在 `rwkv/` 下） |
+| `CUA_RSI_BIN_DIR` | `jev_hidden` 提取器缓存目录（默认 `~/.cua/bin`） |
 | `CUA_RSI_JEV_EXTRACTOR` | rwkv-rsv `jev_hidden` 二进制路径，用于现场提取 hidden |
 | `AI00_CUA_LOCAL_ONLY=1` | 只暴露 `window_cli`——本地小模型精简模式 |
 
@@ -310,7 +315,7 @@ JEV 是 CUA-RSI 的本地决策头栈，主干是 **0.1B RWKV（G1N Int8）**：
 不需要。回放是纯 Node.js。JEV 大脑运行在 Ai00-X 客户端内、CPU 即可；主干引擎已在 [rwkv-rsv](https://github.com/cgisky1980/rwkv-rsv) 开源。
 
 **不装 Ai00-X 能跑 JEV 吗？**
-能。决策头与清单已随本仓库 `jev/` 开源，`cua-rsi jev decide` 可在本地打分；只需准备 RWKV-0.1B 权重（`router-0.1B-int8.st` + `vocab.json`）与 rwkv-rsv 的 `jev_hidden` 提取器，或用 `--hidden` 传入自己的 768 维向量。
+能。决策头与清单已随本仓库 `jev/` 开源。首次执行 `cua-rsi jev decide --text ...`（Windows x64）会自动下载 `jev_hidden` 提取器与 RWKV-0.1B 权重（`router-0.1B-int8.st` + `vocab.json`，约 251MB）到 `~/.cua/`，并按 manifest 的 sha256 校验；可先用 `cua-rsi jev setup` 预下载。macOS / Linux 可从 [rwkv-rsv](https://github.com/cgisky1980/rwkv-rsv) 编译一次提取器后用 `--extractor` 指定；或用 `--hidden` 直接传自己的 768 维向量。
 
 **这里的 RSI 是什么意思？**
 Recursive Self-Improvement（递归自我进化）：每次成功运行都沉淀为版本化、自测通过的技能；使用统计与失败遥测同时驱动下一轮技能迭代和下一版 JEV 决策头发布，重复任务越来越快、越来越便宜，而不是每次重新烧 token。
