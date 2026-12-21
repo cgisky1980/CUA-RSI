@@ -55,6 +55,16 @@ Usage:
       the jev_hidden extractor is auto-downloaded (Windows x64) or built from rwkv-rsv.
   cua-rsi jev setup [--force]
       Pre-download/verify the JEV weights and extractor (skip / re-download with --force).
+  cua-rsi teach "<task>" [--app <process>] [--pid <pid>] [--window-id <id>] [--allow-write] [--json]
+      Remote-teacher mode: the configured teacher model (OpenAI-compatible) explores the
+      target window once and saves a self-tested skill via window_cli_save_script.
+  cua-rsi run "<task>" [--app <process>] [--pid <pid>] [--window-id <id>]
+      [--command <name>] [--args '<json>'] [--allow-write] [--no-escalate] [--json]
+      Local-first execution: --command replays a registered skill with zero model;
+      otherwise the local model tries registered window_cli skills and replies
+      "ESCALATE: ..." when it cannot handle the task, which escalates to the teacher.
+  cua-rsi config [show] [--json]
+      Show effective teacher/local provider configuration (API keys masked).
   cua-rsi --help | --version
 
 Environment:
@@ -63,6 +73,11 @@ Environment:
   AI00X_WINDOW_CLI_DIR   Data dir for saved window skills & manifests
   CUA_WINDOW_CLI_DIR     Same, for standalone use (default: ~/.cua/window-cli)
   CUA_RSI_ALLOW_WRITE=1  Skip the MCP elicitation approval gate for write commands
+  CUA_RSI_CONFIG         Provider config file (default: ~/.cua/config.json)
+  CUA_RSI_TEACHER_BASE_URL / CUA_RSI_TEACHER_API_KEY / CUA_RSI_TEACHER_MODEL
+                         OpenAI-compatible remote teacher endpoint
+  CUA_RSI_LOCAL_BASE_URL / CUA_RSI_LOCAL_API_KEY / CUA_RSI_LOCAL_MODEL
+                         OpenAI-compatible local model endpoint (Ollama, LM Studio, vLLM...)
   CUA_RSI_JEV_HEADS      Directory of JEV head JSON files (default: bundled jev/heads)
   CUA_RSI_MODELS_DIR     JEV weight cache dir (default: ~/.cua/models)
   CUA_RSI_BIN_DIR        jev_hidden cache dir (default: ~/.cua/bin)
@@ -125,7 +140,7 @@ function resolveDriver(explicit) {
 function parseCommand(argv) {
   const command = argv[0]
   const rest = argv.slice(1)
-  const result = { command, driver: '', rest: [], json: false, force: false, options: {} }
+  const result = { command, driver: '', rest: [], json: false, force: false, allowWrite: false, escalate: true, options: {} }
   let afterSeparator = false
   for (let i = 0; i < rest.length; i += 1) {
     const token = rest[i]
@@ -149,7 +164,7 @@ function parseCommand(argv) {
       if (!result.driver) throw new Error('--driver requires a path')
       continue
     }
-    const valueOption = /^--(text|hidden|head|extractor)(?:=(.*))?$/.exec(token)
+    const valueOption = /^--(text|hidden|head|extractor|app|pid|window-id|command|args)(?:=(.*))?$/.exec(token)
     if (valueOption) {
       let value = valueOption[2]
       if (value === undefined) {
@@ -166,6 +181,14 @@ function parseCommand(argv) {
     }
     if (token === '--force') {
       result.force = true
+      continue
+    }
+    if (token === '--allow-write') {
+      result.allowWrite = true
+      continue
+    }
+    if (token === '--no-escalate') {
+      result.escalate = false
       continue
     }
     if (token === '--help' || token === '-h') {
@@ -449,6 +472,140 @@ async function runJev(args, parsed) {
   process.exit(2)
 }
 
+function runConfig(args, parsed) {
+  const { loadConfig, providerReady, redact } = require(path.join(PKG_ROOT, 'lib', 'config.cjs'))
+  const action = args[0] || 'show'
+  if (action !== 'show') {
+    process.stderr.write(`cua-rsi: unknown config action "${action}" (use: show)\n`)
+    process.exit(2)
+  }
+  let config
+  try {
+    config = loadConfig(process.env)
+  } catch (error) {
+    process.stderr.write(`cua-rsi: ${error && error.message ? error.message : String(error)}\n`)
+    process.exit(1)
+  }
+  const view = {
+    configPath: config.configPath,
+    exists: config.exists,
+    teacher: { ...redact(config.teacher), ready: providerReady(config.teacher) },
+    local: { ...redact(config.local), ready: providerReady(config.local) },
+  }
+  if (parsed.json) {
+    process.stdout.write(JSON.stringify(view, null, 2) + '\n')
+    return
+  }
+  const line = provider => provider.ready
+    ? `ready  baseUrl=${provider.baseUrl}  model=${provider.model}  apiKey=${provider.apiKey || '(none)'}`
+    : 'not configured'
+  process.stdout.write([
+    `Config file: ${view.configPath} (${view.exists ? 'found' : 'missing'})`,
+    `teacher: ${line(view.teacher)}`,
+    `local:   ${line(view.local)}`,
+    'Configure via env (CUA_RSI_TEACHER_BASE_URL / API_KEY / MODEL, CUA_RSI_LOCAL_BASE_URL / API_KEY / MODEL) or ~/.cua/config.json',
+  ].join('\n') + '\n')
+}
+
+async function runOrchestration(command, args, parsed) {
+  const { loadConfig, providerReady } = require(path.join(PKG_ROOT, 'lib', 'config.cjs'))
+  const { createDriverClient, resolveTarget, orchestrate } = require(path.join(PKG_ROOT, 'lib', 'agent.cjs'))
+  const options = parsed.options || {}
+  const task = args.join(' ').trim()
+  if (command === 'teach' && !task) {
+    process.stderr.write('cua-rsi: teach requires a task string\n')
+    process.exit(2)
+  }
+  if (command === 'run' && !task && !options.command) {
+    process.stderr.write('cua-rsi: run requires a task string (or --command <name> for direct replay)\n')
+    process.exit(2)
+  }
+  let commandArgs = {}
+  if (options.args !== undefined) {
+    if (!options.command) {
+      process.stderr.write('cua-rsi: --args requires --command\n')
+      process.exit(2)
+    }
+    try {
+      commandArgs = JSON.parse(options.args)
+    } catch (error) {
+      process.stderr.write(`cua-rsi: --args is not valid JSON: ${error.message}\n`)
+      process.exit(2)
+    }
+    if (!commandArgs || typeof commandArgs !== 'object' || Array.isArray(commandArgs)) {
+      process.stderr.write('cua-rsi: --args must be a JSON object\n')
+      process.exit(2)
+    }
+  }
+  let config
+  try {
+    config = loadConfig(process.env)
+  } catch (error) {
+    process.stderr.write(`cua-rsi: ${error.message}\n`)
+    process.exit(1)
+  }
+  if (command === 'teach' && !providerReady(config.teacher)) {
+    process.stderr.write('cua-rsi: teacher provider not configured: set CUA_RSI_TEACHER_BASE_URL / CUA_RSI_TEACHER_API_KEY / CUA_RSI_TEACHER_MODEL (or teacher in ~/.cua/config.json); run `cua-rsi config show`\n')
+    process.exit(2)
+  }
+  if (command === 'run' && !options.command && !providerReady(config.local) && !providerReady(config.teacher)) {
+    process.stderr.write('cua-rsi: no provider configured: set teacher/local env vars or ~/.cua/config.json, or pass --command <name> for zero-model replay; run `cua-rsi config show`\n')
+    process.exit(2)
+  }
+  let driverPath
+  try {
+    driverPath = resolveDriver(parsed.driver)
+  } catch (error) {
+    process.stderr.write(`cua-rsi: ${error.message}\n`)
+    process.exit(2)
+  }
+  const env = standaloneEnv(process.env)
+  const driver = createDriverClient({ driver: driverPath, env })
+  let target
+  try {
+    await driver.init()
+    target = await resolveTarget({
+      driver,
+      pid: options.pid,
+      windowId: options['window-id'],
+      app: options.app,
+    })
+    const result = await orchestrate({
+      action: command,
+      task,
+      config,
+      driver,
+      env,
+      target,
+      command: options.command,
+      commandArgs,
+      allowWrite: parsed.allowWrite,
+      escalate: parsed.escalate,
+      log: line => process.stderr.write(`${line}\n`),
+    })
+    if (parsed.json) {
+      process.stdout.write(JSON.stringify({
+        ok: true,
+        action: command,
+        mode: result.mode,
+        escalated: Boolean(result.escalated),
+        target,
+        answer: result.answer,
+        steps: result.steps,
+      }, null, 2) + '\n')
+    } else {
+      process.stdout.write(`${result.answer}${result.answer && !result.answer.endsWith('\n') ? '\n' : ''}`)
+    }
+  } catch (error) {
+    const message = error && error.message ? error.message : String(error)
+    if (parsed.json) process.stdout.write(JSON.stringify({ ok: false, action: command, error: message }, null, 2) + '\n')
+    process.stderr.write(`cua-rsi: ${message}\n`)
+    process.exitCode = 1
+  } finally {
+    driver.close()
+  }
+}
+
 function runEntry(script, driverArgs, driver, base) {
   const child = spawn(process.execPath, [script, driver, ...driverArgs], {
     stdio: 'inherit',
@@ -489,6 +646,14 @@ async function main() {
   }
   if (command === 'jev') {
     await runJev(rest, parsed)
+    return
+  }
+  if (command === 'config') {
+    runConfig(rest, parsed)
+    return
+  }
+  if (command === 'teach' || command === 'run') {
+    await runOrchestration(command, rest, parsed)
     return
   }
   if (command !== 'mcp' && command !== 'direct') {

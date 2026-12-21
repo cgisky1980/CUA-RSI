@@ -207,6 +207,42 @@ cua-rsi skills list --json
 
 ---
 
+## 独立 Agent 模式：`teach` 与 `run`（可选 provider）
+
+零配置仍是默认：作为 MCP Server 时 CUA-RSI 借用 MCP 宿主的模型。如果想**不依赖 MCP 宿主**、让 CUA-RSI 自己跑完整闭环，可在 `~/.cua/config.json`（或环境变量）配置两个可选的 **OpenAI-compatible** provider：
+
+```jsonc
+// ~/.cua/config.json  （可用 CUA_RSI_CONFIG 覆盖路径）
+{
+  "teacher": { "baseUrl": "https://api.deepseek.com/v1", "apiKey": "sk-...", "model": "deepseek-chat" },
+  "local":   { "baseUrl": "http://127.0.0.1:11434/v1", "model": "qwen2.5:7b" }
+}
+```
+
+```bash
+# 等价环境变量（环境变量优先于配置文件）
+export CUA_RSI_TEACHER_BASE_URL=https://api.deepseek.com/v1
+export CUA_RSI_TEACHER_API_KEY=sk-...
+export CUA_RSI_TEACHER_MODEL=deepseek-chat
+export CUA_RSI_LOCAL_BASE_URL=http://127.0.0.1:11434/v1   # Ollama / LM Studio / vLLM ...
+export CUA_RSI_LOCAL_MODEL=qwen2.5:7b
+
+cua-rsi config show                    # 查看生效配置（API key 脱敏）
+cua-rsi teach "打开记事本并读一下内容" --app notepad --json
+cua-rsi run "看看记事本里写了什么" --app notepad --json
+cua-rsi run "看看记事本里写了什么" --pid 1234 --window-id 567890
+cua-rsi run "..." --app notepad --command read-document --args '{}'   # 零模型回放
+```
+
+- **`teach`**：远端教师探索一次目标窗口，可调用 `window_cli` / `window_cli_save_script`；保存的技能照常自测、版本化。
+- **`run`**：本地优先——`--command` 直接零模型回放已注册技能；否则本地模型只能调用已注册的 `window_cli` 命令，无解时按约定回复 `ESCALATE: <原因>`（或调用失败），自动升级到教师；`--no-escalate` 可关闭升级。
+- **写安全**：写风险命令默认拒绝，必须显式 `--allow-write` 才放行（`teach` / `run` 一致）。
+- **目标窗口**：传 `--pid` + `--window-id`，或 `--app <进程名>` 唯一匹配；不唯一会列出候选。
+- **不绑定厂商**：只要求 OpenAI-compatible `/chat/completions`，`baseUrl` 可以给 `.../v1` 或完整端点。
+- JEV 本地路由与权重保持独立，`teach`/`run` 不依赖它也能工作。
+
+---
+
 ## 会进化的技能
 
 一个技能 = 一个窗口专属 CLI：`~/.cua/window-cli/apps/<app>/` 下的 `manifest.json`（命令、参数、风险）和 `script.cjs`（CommonJS handler）。
@@ -257,6 +293,9 @@ cua-rsi jev heads [--json]                                     # 内置 JEV 0.1B
 cua-rsi jev prompt --text <text>                               # 输出 JEV 精确提示词
 cua-rsi jev decide --text <text> --extractor <bin> [--json]    # 本地给 CUA 决策头打分
 cua-rsi jev decide --hidden <file> [--head route|action|args]  # 用预计算 hidden 向量打分
+cua-rsi teach "<任务>" [--app <进程>] [--pid N] [--window-id N] [--allow-write] [--json]
+cua-rsi run "<任务>" [--app <进程>] [--pid N] [--window-id N] [--command <名>] [--args '<json>'] [--allow-write] [--no-escalate] [--json]
+cua-rsi config [show] [--json]                                 # 查看生效的 teacher/local 配置（key 脱敏）
 cua-rsi --help | --version
 ```
 
@@ -276,6 +315,9 @@ cua-rsi --help | --version
 | `CUA_WINDOW_CLI_DIR` | 独立运行的技能数据目录（默认 `~/.cua/window-cli`） |
 | `AI00X_WINDOW_CLI_DIR` | 技能数据目录覆盖（Ai00-X 兼容） |
 | `CUA_RSI_ALLOW_WRITE=1` | 跳过写命令的 MCP elicitation 审批门（仅限可信本机环境） |
+| `CUA_RSI_CONFIG` | provider 配置文件路径（默认 `~/.cua/config.json`） |
+| `CUA_RSI_TEACHER_BASE_URL` / `CUA_RSI_TEACHER_API_KEY` / `CUA_RSI_TEACHER_MODEL` | `teach` / 升级时使用的远端教师（OpenAI-compatible） |
+| `CUA_RSI_LOCAL_BASE_URL` / `CUA_RSI_LOCAL_API_KEY` / `CUA_RSI_LOCAL_MODEL` | `run` 使用的本地模型（OpenAI-compatible：Ollama / LM Studio / vLLM…） |
 | `CUA_RSI_JEV_HEADS` | JEV 决策头 JSON 目录（默认：内置 `jev/heads/`） |
 | `CUA_RSI_MODELS_DIR` | JEV 权重缓存目录（默认 `~/.cua/models`，权重在 `rwkv/` 下） |
 | `CUA_RSI_BIN_DIR` | `jev_hidden` 提取器缓存目录（默认 `~/.cua/bin`） |
@@ -330,6 +372,7 @@ Recursive Self-Improvement（递归自我进化）：每次成功运行都沉淀
 - [x] `cua-rsi skills list / inspect`——已保存技能目录 CLI
 - [x] 原生 MCP 宿主的内置写命令审批提示（MCP elicitation）
 - [x] 开源 JEV 决策头运行时 + RWKV-0.1B 发布清单（`jev/`、`cua-rsi jev`、`rwkv-rsv` `jev_hidden`）
+- [x] 独立 `teach` / `run` 编排 + 可选 OpenAI-compatible teacher/local provider
 - [ ] 技能导出/导入包（在 Agent 之间分享学到的技能）
 - [ ] 随 `cua-driver` 成熟补齐 macOS / Linux 一等支持
 - [ ] 进化闭环：候选技能影子评估，只有证明有增益才自动安装

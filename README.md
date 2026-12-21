@@ -207,6 +207,42 @@ cua-rsi skills list --json
 
 ---
 
+## Standalone agent mode: `teach` & `run` (optional providers)
+
+Zero config is still the default: as an MCP server, CUA-RSI borrows the model from your MCP host. If you want a **self-contained CLI agent** without an MCP host, configure two optional **OpenAI-compatible** providers in `~/.cua/config.json` (or env vars):
+
+```jsonc
+// ~/.cua/config.json  (path override: CUA_RSI_CONFIG)
+{
+  "teacher": { "baseUrl": "https://api.deepseek.com/v1", "apiKey": "sk-...", "model": "deepseek-chat" },
+  "local":   { "baseUrl": "http://127.0.0.1:11434/v1", "model": "qwen2.5:7b" }
+}
+```
+
+```bash
+# equivalents via environment (env wins over the config file)
+export CUA_RSI_TEACHER_BASE_URL=https://api.deepseek.com/v1
+export CUA_RSI_TEACHER_API_KEY=sk-...
+export CUA_RSI_TEACHER_MODEL=deepseek-chat
+export CUA_RSI_LOCAL_BASE_URL=http://127.0.0.1:11434/v1   # Ollama / LM Studio / vLLM ...
+export CUA_RSI_LOCAL_MODEL=qwen2.5:7b
+
+cua-rsi config show                    # show effective providers (API keys masked)
+cua-rsi teach "打开记事本并读一下内容" --app notepad --json
+cua-rsi run "看看记事本里写了什么" --app notepad --json
+cua-rsi run "看看记事本里写了什么" --pid 1234 --window-id 567890
+cua-rsi run "..." --app notepad --command read-document --args '{}'   # zero-model replay
+```
+
+- **`teach`** — the remote teacher explores the target window once and may call `window_cli` / `window_cli_save_script`; saved skills are self-tested and versioned like any other.
+- **`run`** — local-first: `--command` replays a registered skill with **zero model calls**; otherwise the local model may only call registered `window_cli` commands and is told to reply `ESCALATE: <reason>` when no skill fits (or if it fails), which automatically escalates to the teacher. `--no-escalate` disables that.
+- **Write safety** — write-risk commands are rejected unless you pass `--allow-write` (both in `teach` and `run`).
+- **Target window** — pass `--pid` + `--window-id`, or `--app <process>` when it identifies exactly one window (ambiguity lists candidates).
+- **Not tied to any vendor** — providers only need an OpenAI-compatible `/chat/completions`; `baseUrl` can be `.../v1` or the full endpoint.
+- JEV local routing and weights stay independent: `teach`/`run` work with or without them.
+
+---
+
 ## Skills that evolve
 
 A skill is a per-window CLI: `manifest.json` (commands, args, risk) + `script.cjs` (CommonJS handlers) under `~/.cua/window-cli/apps/<app>/`.
@@ -257,6 +293,9 @@ cua-rsi jev heads [--json]                                     # bundled JEV 0.1
 cua-rsi jev prompt --text <text>                               # exact JEV prompt for extractors
 cua-rsi jev decide --text <text> --extractor <bin> [--json]    # score CUA heads locally
 cua-rsi jev decide --hidden <file> [--head route|action|args]  # score from a precomputed vector
+cua-rsi teach "<task>" [--app <p>] [--pid N] [--window-id N] [--allow-write] [--json]
+cua-rsi run "<task>" [--app <p>] [--pid N] [--window-id N] [--command <name>] [--args '<json>'] [--allow-write] [--no-escalate] [--json]
+cua-rsi config [show] [--json]                                 # effective teacher/local providers (keys masked)
 cua-rsi --help | --version
 ```
 
@@ -276,6 +315,9 @@ cua-rsi --help | --version
 | `CUA_WINDOW_CLI_DIR` | Skill data dir for standalone use (default `~/.cua/window-cli`) |
 | `AI00X_WINDOW_CLI_DIR` | Skill data dir override (Ai00-X compatible) |
 | `CUA_RSI_ALLOW_WRITE=1` | Skip the MCP elicitation approval gate for write commands (trusted local setups only) |
+| `CUA_RSI_CONFIG` | Provider config file (default `~/.cua/config.json`) |
+| `CUA_RSI_TEACHER_BASE_URL` / `CUA_RSI_TEACHER_API_KEY` / `CUA_RSI_TEACHER_MODEL` | Remote teacher (OpenAI-compatible) for `teach` / escalation |
+| `CUA_RSI_LOCAL_BASE_URL` / `CUA_RSI_LOCAL_API_KEY` / `CUA_RSI_LOCAL_MODEL` | Local model (OpenAI-compatible: Ollama, LM Studio, vLLM…) for `run` |
 | `CUA_RSI_JEV_HEADS` | Folder of JEV head JSON files (default: bundled `jev/heads/`) |
 | `CUA_RSI_MODELS_DIR` | JEV weight cache dir (default `~/.cua/models`, weights under `rwkv/`) |
 | `CUA_RSI_BIN_DIR` | `jev_hidden` extractor cache dir (default `~/.cua/bin`) |
@@ -330,6 +372,7 @@ It says exactly what it is: a **Computer Use Agent** that **recursively self-imp
 - [x] `cua-rsi skills list / inspect` — catalog CLI for saved skills
 - [x] Built-in write-command approval prompt for raw MCP hosts (MCP elicitation)
 - [x] Open-source the JEV head runtime + RWKV-0.1B release manifest (`jev/`, `cua-rsi jev`, `rwkv-rsv` `jev_hidden`)
+- [x] Standalone `teach` / `run` orchestration with optional OpenAI-compatible teacher/local providers
 - [ ] Skill export / import bundles (share a learned skill between agents)
 - [ ] First-class macOS / Linux parity as `cua-driver` matures
 - [ ] Evolution loop: shadow-evaluate candidate skills, auto-install only on proven gains
