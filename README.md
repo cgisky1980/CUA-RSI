@@ -1,16 +1,17 @@
 <div align="center">
 
+**English** | [中文](README.zh-CN.md)
+
 # CUA-RSI
 
 ### Computer Use Agent · Recursive Self-Improvement
 
 **Remote-taught once. Locally replayed for free. Every desktop task becomes a versioned, self-tested skill — so your agent gets cheaper every run.**
 
-**云上拜师 · 本机成手 · 越用越便宜**
-
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Node](https://img.shields.io/badge/node-%3E%3D18-339933?logo=node.js&logoColor=white)](package.json)
 [![MCP](https://img.shields.io/badge/MCP-stdio-6b5cff?logo=anthropic&logoColor=white)](https://modelcontextprotocol.io)
+[![Backbone](https://img.shields.io/badge/RSI%20brain-RWKV--0.1B%20JEV-ff6b6b)](https://github.com/cgisky1980/rwkv-rsv)
 [![Works with](https://img.shields.io/badge/works%20with-Claude%20%7C%20Cursor%20%7C%20Cline%20%7C%20any%20MCP%20agent-black)](#quick-start)
 
 </div>
@@ -21,7 +22,7 @@
 
 Today's **CUA** wave — Anthropic **Claude Computer Use**, OpenAI **CUA / Operator**, Google **Gemini Computer Use**, ByteDance **UI-TARS**, **trycua/cua**, **Bytebot** — taught AI to *see* a screen: screenshot → think → click → screenshot → think → click, paying a frontier vision model on every single step, every single time.
 
-**CUA-RSI** adds the missing half: **recursive self-improvement**. A strong remote model explores a task **once**, writes a parameterized window script, self-tests it, and saves it as a versioned skill. From then on, any agent — even a 0.1B local router — replays that skill **locally, deterministically, with zero LLM calls**. Every replay feeds usage stats back into the loop, so skills compound instead of evaporating.
+**CUA-RSI** adds the missing half: **recursive self-improvement**. A strong remote model explores a task **once**, writes a parameterized window script, self-tests it, and saves it as a versioned skill. From then on, any agent — and even a **0.1B RWKV JEV** local brain — replays that skill **locally, deterministically, with zero remote LLM calls**. Every replay feeds usage stats back into the loop, so skills compound instead of evaporating.
 
 > **CUA taught the AI to see. CUA-RSI teaches it muscle memory.**
 
@@ -37,12 +38,38 @@ Today's **CUA** wave — Anthropic **Claude Computer Use**, OpenAI **CUA / Opera
 | Determinism | Sampling, vision grounding, retries | Same script, same window, same result |
 | Learning | None — every run starts from zero | **Recursive self-improvement**: versioned, self-tested, rollback-able skills |
 | Observation | Pixels (burns vision tokens) | Windows **UIA accessibility tree** first; vision only as fallback |
+| Local brain | None / cloud router | **RWKV-0.1B JEV heads** — route / action / args, one forward pass, CPU-friendly |
 
 **Three superpowers, one tiny package:**
 
 - 🧬 **Recursive self-improvement** — every successful fix saves a new version with a mandatory self-test. A failing self-test writes nothing and keeps the working version. Old commands are preserved automatically, previous versions go to `history/`, and per-command hit/miss stats feed the next iteration.
 - 🎓 **Remote teaching** — a frontier model (Claude, GPT, DeepSeek, Gemini…) teaches **once** through `window_cli_save_script`: a parameterized CommonJS script with real args, real self-test, real read-back verification. Local replay never calls the teacher again.
 - ⚡ **Local & cheap** — `cua-rsi direct` runs a saved skill in a standalone Node process with **no model anywhere in the loop**. `AI00_CUA_LOCAL_ONLY=1` exposes a single tool so even 0.5B–1.7B local models can drive the desktop.
+
+---
+
+## The RSI brain: RWKV-0.1B JEV
+
+CUA-RSI's decision layer is **JEV** — a **0.1B RWKV (G1N Int8) backbone** with a handful of tiny linear heads sharing **one forward pass**. It runs locally on CPU in milliseconds, so the agent can decide *what to do* without waking up a remote model.
+
+| JEV head | Labels | What it decides |
+|---|---|---|
+| `island-cua-route` | `other` / `cua` | Should this request go to the desktop CUA path at all? |
+| `island-cua-action` | `read` / `write` / `control` | Read-only vs. type/send vs. window/system control → approval tier |
+| `island-cua-args` | `complete` / `missing` | Are required arguments missing? Ask locally instead of launching an empty run |
+| + semantic / continuation / completeness / workbench / lookup / fallback-route | — | General local intent routing, shared in the same forward pass |
+
+**Measured on the v3 CUA calibration set** (1338 cross-app Chinese desktop samples: chat, browsers, Explorer, office docs, players, mail, calendar, terminals, IDEs, system control):
+
+| Head | Accuracy / calibration |
+|---|---|
+| `action` | **95.9%** (141 / 147) |
+| `args` | **95.4%** (144 / 151) |
+| `route` @ 0.90 threshold | **precision 0.935 · recall 0.850** |
+
+The heads are trained and evolved from real telemetry: verified skill runs (`outcome=verified`, command name only — no message content, no screenshots) feed `jev-evolve`, gate candidates on action/args/route metrics, and only install a new version (`jev-zh-01b-rN`) when the gates pass. That closed loop — **teach → self-test → replay → collect → retrain → roll out** — is the Recursive Self-Improvement part of CUA-RSI.
+
+> **Scope note:** the open-source kernel in this repo is the MCP proxy + window-CLI skill engine. The RWKV-0.1B JEV heads and evolution rollout live in the Ai00-X runtime; the backbone runtime is open source in [rwkv-rsv](https://github.com/cgisky1980/rwkv-rsv).
 
 ---
 
@@ -57,7 +84,7 @@ We are not another screenshot agent. **CUA-RSI is the muscle-memory layer that m
 | **UI-TARS** / **OS-level GUI grounding models** | Vision grounding (where is the button?) for custom-drawn UIs | We prefer the **UIA accessibility tree** — no vision tokens, exact element tokens. When a window has an empty UIA tree (Qt/QML, WeChat 4.x…), `window_vision` falls back to the coordinates–screenshot loop on demand. |
 | **browser-use** / **Playwright MCP** | Reliable web automation through the DOM | CUA-RSI is for **native desktop apps** (Windows UIA, background delivery, no browser, no DOM). Use both: browser tools for the web, CUA-RSI for the desktop. |
 | **Bytebot** / self-hosted desktop agents | Containerized virtual desktops for autonomous workers | CUA-RSI runs on **your real desktop** (your logged-in apps, your windows), with per-window scoped skills instead of a whole-VM agent loop. |
-| **CUA-RSI** | Remote-taught, locally-replayed, self-testing window skills | The **skills & thrift layer** on top of any CUA driver / teacher model. |
+| **CUA-RSI** | Remote-taught, locally-replayed, self-testing window skills with a **RWKV-0.1B local decision brain** | The **skills & thrift layer** on top of any CUA driver / teacher model. |
 
 **Rule of thumb:**
 - One-off task on an app you've never touched → use a Computer Use model (Claude, OpenAI CUA, Gemini, cua).
@@ -82,12 +109,16 @@ flowchart LR
     P[MCP proxy<br/>3 tools · ~3.3K tokens]
     E[window-cli engine<br/>skills · vm sandbox · versioning]
     D[direct runner<br/>zero LLM]
+    J[RWKV-0.1B JEV heads<br/>route · action · args]
     P --> E
     D --> E
+    J -.->|local routing & approval tier| P
   end
   E -->|ctx.callTool| C[cua-driver<br/>UIA + input]
   C --> W[🪟 Your desktop apps]
   E -.->|versioned skills| S[(~/.cua/window-cli/apps)]
+  E -.->|verified telemetry| EV[jev-evolve<br/>gate → roll out rN]
+  EV -.->|retrain| J
 ```
 
 1. **Proxy** — `cua-rsi mcp` sits between your MCP client and `cua-driver`, exposing only three tools instead of 63:
@@ -96,6 +127,7 @@ flowchart LR
    - `window_vision` — screenshot/coordinate fallback for windows with an empty UIA tree (remote models only)
 2. **Skill engine** — per-app manifests + CommonJS scripts run in an isolated `node:vm` (no `require`, no `process`, no `fs`), calling only a whitelisted set of cua-driver tools via `ctx.callTool`.
 3. **Direct runner** — `cua-rsi direct` replays a saved command from stdin JSON in a standalone Node process, **zero model calls**.
+4. **JEV local brain** — the 0.1B RWKV decision heads route intent, infer action risk, and catch missing args locally before any remote model is touched.
 
 ---
 
@@ -233,11 +265,14 @@ We're built on it. `cua-driver` is our execution engine; CUA-RSI shrinks its 63-
 **How is it different from browser-use / Playwright MCP?**
 Those automate websites through the DOM. CUA-RSI automates **native desktop applications** through Windows UIA — no browser required.
 
+**What is the RWKV-0.1B JEV backbone?**
+JEV is CUA-RSI's local decision-head stack on a **0.1B RWKV (G1N Int8)** backbone: route (other/cua), action (read/write/control), args (complete/missing) and general routing heads share a single forward pass. It runs locally in milliseconds and is retrained from verified telemetry — 0.1B is small enough to be free, large enough to route accurately.
+
 **Do I need a GPU or a local model?**
-No. Replay is pure Node.js. Optionally, local small models (0.5B–1.7B) can drive `window_cli` in slim mode.
+No. Replay is pure Node.js. The JEV brain lives in the Ai00-X runtime and runs on CPU; the backbone engine is open source in [rwkv-rsv](https://github.com/cgisky1980/rwkv-rsv).
 
 **What does RSI mean here?**
-Recursive Self-Improvement: each successful run becomes a versioned, self-tested skill; usage stats and failure telemetry feed the next skill iteration, so repeated tasks get faster and cheaper over time instead of re-burning tokens.
+Recursive Self-Improvement: each successful run becomes a versioned, self-tested skill; usage stats and failure telemetry feed the next skill iteration and the next JEV head release, so repeated tasks get faster and cheaper over time instead of re-burning tokens.
 
 **Why "CUA-RSI"?**
 It says exactly what it is: a **Computer Use Agent** that **recursively self-improves**.
@@ -249,20 +284,28 @@ It says exactly what it is: a **Computer Use Agent** that **recursively self-imp
 - [ ] `cua-rsi skills list / inspect` — catalog CLI for saved skills
 - [ ] Built-in write-command approval prompt for raw MCP hosts
 - [ ] Skill export / import bundles (share a learned skill between agents)
+- [ ] Open-source the JEV head runtime + RWKV-0.1B release manifest
 - [ ] First-class macOS / Linux parity as `cua-driver` matures
 - [ ] Evolution loop: shadow-evaluate candidate skills, auto-install only on proven gains
 
 ---
 
-## 中文简介
+## More open-source from our stack
 
-**CUA-RSI —— 会自我进化的 Computer Use Agent：云上拜师，本机成手，越用越便宜。**
+CUA-RSI is part of a larger local-first, RWKV-native open-source toolkit:
 
-- **对比热门 CUA**：Claude Computer Use / OpenAI CUA / Gemini Computer Use / UI-TARS / Bytebot 每走一步都要视觉大模型看截图、想一步、点一下，重复任务每次都烧钱；**trycua/cua** 是强大的开源驱动与框架，CUA-RSI 直接构建在它的 `cua-driver` 之上，把 63 个工具（约 39K tokens）压缩成 3 个（约 3.3K tokens），再叠加"自我进化技能层"。
-- **远端教学**：让强模型（Claude / GPT / DeepSeek / Gemini）探索一次，写参数化脚本并自测通过，保存成版本化技能。
-- **本地低成本**：之后任意 Agent（甚至 0.1B 本地小模型）用 `window_cli` 直接回放技能；`cua-rsi direct` 完全零模型调用、毫秒级执行、结果确定。
-- **自动进化（RSI）**：自测不通过绝不落盘；旧命令自动保留、旧版本进 `history/` 可回退；命中/失败统计沉淀在 `stats.json`，供进化循环消费。
-- **一句话**：**Cua 教会 AI 看屏幕，CUA-RSI 教会它肌肉记忆。**
+| Project | What it is |
+|---|---|
+| **[AI00-X](https://github.com/cgisky1980/AI00-X)** | The desktop AI agent where CUA-RSI was born and battle-tested (Tauri + Rust + llama.cpp). |
+| **[rwkv-rsv](https://github.com/cgisky1980/rwkv-rsv)** | RWKV-7 inference engine in Rust (Vulkan compute shaders, fp16 / int8 / any4) — the backbone runtime behind JEV. |
+| **[rwkv-router](https://github.com/cgisky1980/rwkv-router)** | Self-evolving local-first LLM smart router (R0–R3) — the same RSI philosophy, cutting cloud LLM tokens. |
+| **[rwkv7-state-embedding](https://github.com/cgisky1980/rwkv7-state-embedding)** | RWKV-7 state semantic embedding framework — the feature representation behind decision heads. |
+| **[Qwen-Audio-Jev](https://github.com/cgisky1980/Qwen-Audio-Jev)** | Question-conditioned decision heads for audio — the JEV idea applied to speech. |
+| **[ai00-run](https://github.com/cgisky1980/ai00-run)** | Multi-language runtime management and script execution library. |
+| **[ai00-ui](https://github.com/cgisky1980/ai00-ui)** | Ai00-X design system: DTCG tokens + React components. |
+| **[Qwen3-TTS-Rust](https://github.com/cgisky1980/Qwen3-TTS-Rust)** | High-performance Qwen3-TTS in Rust: streaming, zero-shot voice cloning. |
+| **[rwkv-tts-rs](https://github.com/cgisky1980/rwkv-tts-rs)** | RWKV-based text-to-speech in Rust. |
+| **[dspark-rwkv](https://github.com/cgisky1980/dspark-rwkv)** | Speculative decoding for RWKV-7 (3.75× speedup on concurrent workloads). |
 
 ---
 
@@ -270,4 +313,4 @@ It says exactly what it is: a **Computer Use Agent** that **recursively self-imp
 
 MIT © 2026 CWing — see [LICENSE](LICENSE).
 
-Built on [`cua-driver`](https://github.com/trycua/cua) (trycua/cua). Extracted from and battle-tested inside **Ai00-X**.
+Built on [`cua-driver`](https://github.com/trycua/cua) (trycua/cua). Extracted from and battle-tested inside [**Ai00-X**](https://github.com/cgisky1980/AI00-X).
