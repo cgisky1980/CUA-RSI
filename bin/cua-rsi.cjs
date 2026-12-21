@@ -7,6 +7,8 @@
  * 用法：
  *   cua-rsi mcp [--driver <cua-driver 可执行文件>] [-- <cua-driver args...>]
  *   cua-rsi direct [--driver <cua-driver 可执行文件>]
+ *   cua-rsi skills [list] [--json]
+ *   cua-rsi skills inspect <app> [--json]
  *   cua-rsi --help | --version
  *
  * 驱动解析顺序：--driver → CUA_DRIVER_PATH → AI00X_CUA_DRIVER → PATH 上的 cua-driver。
@@ -31,10 +33,24 @@ and replays saved, self-tested per-window skills locally with zero LLM calls.
 Usage:
   cua-rsi mcp [--driver <path>] [-- <cua-driver args...>]
       Run the stdio MCP server (default upstream args: mcp).
+      Write-risk commands ask the MCP client for approval via elicitation
+      (set CUA_RSI_ALLOW_WRITE=1 to allow writes without approval).
   cua-rsi direct [--driver <path>]
       Read one JSON request from stdin { command, args?, pid?, window_id?, app? },
       replay a saved window skill with no model in the loop; prints one JSON line
       { ok, text|error } to stdout.
+  cua-rsi skills [list] [--json]
+      List registered per-window skills (built-in + saved in the data dir).
+  cua-rsi skills inspect <app> [--json]
+      Show commands, args, risk, source version and usage stats for one skill.
+  cua-rsi jev heads [--json]
+      List the bundled RWKV-0.1B JEV linear heads (route/action/args + general heads).
+  cua-rsi jev prompt --text <text>
+      Print the exact prompt the JEV backbone expects (for external extractors).
+  cua-rsi jev decide [--text <text>] [--hidden <file>] [--head route|action|args] [--extractor <bin>] [--json]
+      Score the CUA heads (or one head) over a 768-dim RWKV-0.1B mean-hidden vector.
+      --hidden reads { "hidden": [...] } / [...] JSON, or set CUA_RSI_JEV_EXTRACTOR
+      to the rwkv-rsv jev_hidden binary and pass --text to extract hidden on the fly.
   cua-rsi --help | --version
 
 Environment:
@@ -42,6 +58,9 @@ Environment:
   AI00X_CUA_DRIVER       Same as above (Ai00-X compatible)
   AI00X_WINDOW_CLI_DIR   Data dir for saved window skills & manifests
   CUA_WINDOW_CLI_DIR     Same, for standalone use (default: ~/.cua/window-cli)
+  CUA_RSI_ALLOW_WRITE=1  Skip the MCP elicitation approval gate for write commands
+  CUA_RSI_JEV_HEADS      Directory of JEV head JSON files (default: bundled jev/heads)
+  CUA_RSI_JEV_EXTRACTOR  rwkv-rsv jev_hidden binary that prints {"hidden":[...],"tokens":N}
   AI00_CUA_LOCAL_ONLY=1  Expose only window_cli (slim mode for local small models)
 
 Prerequisite: cua-driver (from https://github.com/trycua/cua) installed and on PATH,
@@ -100,13 +119,12 @@ function resolveDriver(explicit) {
 function parseCommand(argv) {
   const command = argv[0]
   const rest = argv.slice(1)
-  let driver = ''
-  const trailing = []
+  const result = { command, driver: '', rest: [], json: false, options: {} }
   let afterSeparator = false
   for (let i = 0; i < rest.length; i += 1) {
     const token = rest[i]
     if (afterSeparator) {
-      trailing.push(token)
+      result.rest.push(token)
       continue
     }
     if (token === '--') {
@@ -116,13 +134,28 @@ function parseCommand(argv) {
     if (token === '--driver' || token === '-d') {
       const value = rest[i + 1]
       if (!value) throw new Error('--driver requires a path')
-      driver = value
+      result.driver = value
       i += 1
       continue
     }
     if (token.startsWith('--driver=')) {
-      driver = token.slice('--driver='.length)
-      if (!driver) throw new Error('--driver requires a path')
+      result.driver = token.slice('--driver='.length)
+      if (!result.driver) throw new Error('--driver requires a path')
+      continue
+    }
+    const valueOption = /^--(text|hidden|head|extractor)(?:=(.*))?$/.exec(token)
+    if (valueOption) {
+      let value = valueOption[2]
+      if (value === undefined) {
+        value = rest[i + 1]
+        if (value === undefined) throw new Error(`--${valueOption[1]} requires a value`)
+        i += 1
+      }
+      result.options[valueOption[1]] = value
+      continue
+    }
+    if (token === '--json') {
+      result.json = true
       continue
     }
     if (token === '--help' || token === '-h') {
@@ -133,9 +166,9 @@ function parseCommand(argv) {
       process.stdout.write(VERSION + '\n')
       process.exit(0)
     }
-    trailing.push(token)
+    result.rest.push(token)
   }
-  return { command, driver, trailing }
+  return result
 }
 
 function standaloneEnv(base) {
@@ -144,6 +177,242 @@ function standaloneEnv(base) {
     env.CUA_WINDOW_CLI_DIR = path.join(os.homedir(), '.cua', 'window-cli')
   }
   return env
+}
+
+function windowCliDataDir(env) {
+  if (typeof env.AI00X_WINDOW_CLI_DIR === 'string' && env.AI00X_WINDOW_CLI_DIR.trim()) return env.AI00X_WINDOW_CLI_DIR.trim()
+  if (typeof env.CUA_WINDOW_CLI_DIR === 'string' && env.CUA_WINDOW_CLI_DIR.trim()) return env.CUA_WINDOW_CLI_DIR.trim()
+  if (typeof env.DSH_HOME === 'string' && env.DSH_HOME.trim()) return path.join(env.DSH_HOME.trim(), 'window-cli')
+  const appData = env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming')
+  return path.join(appData, 'Ai00-X', 'dsh', 'window-cli')
+}
+
+function formatUsage(command) {
+  const args = Array.isArray(command.args) ? command.args : []
+  const rendered = args.map(arg => {
+    const suffix = arg.required ? '*' : (arg.default !== undefined ? `=${arg.default}` : '?')
+    return `${arg.name}${suffix}`
+  })
+  return rendered.length ? `${command.name} (${rendered.join(', ')})` : command.name
+}
+
+function readSkillStats(dir) {
+  try {
+    const file = path.join(dir, 'stats.json')
+    if (!fs.existsSync(file)) return null
+    const parsed = JSON.parse(fs.readFileSync(file, 'utf8'))
+    return parsed && typeof parsed === 'object' ? parsed : null
+  } catch {
+    return null
+  }
+}
+
+function loadSkills(env) {
+  const { createWindowCli } = require(path.join(PKG_ROOT, 'window-cli', 'engine.cjs'))
+  const engine = createWindowCli({
+    baseDir: path.join(PKG_ROOT, 'window-cli'),
+    callUpstream: async () => ({ text: '', isError: false, content: [] }),
+    env,
+  })
+  return [...engine.apps.values()]
+}
+
+function skillToJson(app) {
+  const source = app.manifest && app.manifest.source ? app.manifest.source : {}
+  return {
+    id: app.id,
+    name: (app.manifest && app.manifest.name) || app.id,
+    processes: app.processes || [],
+    version: Number(source.version) || 0,
+    verified: Boolean(source.verified),
+    dir: app.dir,
+    commands: [...app.commands.values()].map(command => ({
+      name: command.name,
+      risk: command.risk || 'read',
+      description: command.description || '',
+      usage: formatUsage(command),
+      args: Array.isArray(command.args) ? command.args : [],
+      handler: command.handler || command.name,
+    })),
+    stats: readSkillStats(app.dir),
+  }
+}
+
+function formatSkillList(apps, env) {
+  const lines = [`Window skills (data: ${windowCliDataDir(env)})`]
+  if (!apps.length) {
+    lines.push('', 'No window skills registered yet. Teach one through window_cli_save_script (MCP), then list it here.')
+    return lines.join('\n')
+  }
+  for (const app of apps) {
+    const source = (app.manifest && app.manifest.source) || {}
+    const version = Number(source.version) || 0
+    const tags = [version ? `v${version}` : '', source.verified ? 'verified' : ''].filter(Boolean).join(' ')
+    const processText = (app.processes || []).join(', ')
+    const name = app.manifest && app.manifest.name ? `  — ${app.manifest.name}` : ''
+    lines.push('', `${app.id}${tags ? `  ${tags}` : ''}${processText ? `  [${processText}]` : ''}${name}`)
+    const commands = [...app.commands.values()]
+    if (!commands.length) lines.push('  (no executable commands)')
+    for (const command of commands) {
+      lines.push(`  ${formatUsage(command).padEnd(32)} ${String(command.risk || 'read').padEnd(8)} ${command.description || ''}`.trimEnd())
+    }
+  }
+  const total = apps.reduce((sum, app) => sum + app.commands.size, 0)
+  lines.push('', `${apps.length} app(s), ${total} command(s)`)
+  return lines.join('\n')
+}
+
+function formatSkillInspect(app) {
+  const source = (app.manifest && app.manifest.source) || {}
+  const version = Number(source.version) || 0
+  const lines = [
+    `App: ${app.id}${app.manifest && app.manifest.name ? ` (${app.manifest.name})` : ''}`,
+    `Processes: ${(app.processes || []).join(', ') || '(none)'}`,
+    `Version: ${version ? `v${version}` : '(unknown)'}${source.verified ? ' verified' : ''}`,
+    `Dir: ${app.dir}`,
+    '',
+    'Commands:',
+  ]
+  const commands = [...app.commands.values()]
+  if (!commands.length) lines.push('  (no executable commands)')
+  for (const command of commands) {
+    lines.push(`  ${formatUsage(command)}  [${command.risk || 'read'}]`)
+    if (command.description) lines.push(`    ${command.description}`)
+    const args = Array.isArray(command.args) ? command.args : []
+    for (const arg of args) {
+      const kind = arg.type || 'string'
+      const req = arg.required ? 'required' : (arg.default !== undefined ? `default=${arg.default}` : 'optional')
+      lines.push(`    - ${arg.name}: ${kind} (${req})${arg.description ? ` — ${arg.description}` : ''}`)
+    }
+  }
+  const stats = readSkillStats(app.dir)
+  if (stats) {
+    const last = stats.lastAt ? `, last=${stats.lastCommand || '?'} @ ${new Date(Number(stats.lastAt)).toISOString()}` : ''
+    lines.push('', `Stats: calls=${stats.calls || 0} ok=${stats.ok || 0} fails=${stats.fails || 0}${last}`)
+    if (stats.lastError) lines.push(`Last error: ${stats.lastError}`)
+  }
+  return lines.join('\n')
+}
+
+function runSkills(args, parsed) {
+  const env = standaloneEnv(process.env)
+  let apps
+  try {
+    apps = loadSkills(env)
+  } catch (error) {
+    process.stderr.write(`cua-rsi: failed to load window skills: ${error && error.message ? error.message : String(error)}\n`)
+    process.exit(1)
+  }
+  const action = args[0] || 'list'
+  if (action === 'list') {
+    if (parsed.json) {
+      process.stdout.write(JSON.stringify({ dataDir: windowCliDataDir(env), apps: apps.map(skillToJson) }, null, 2) + '\n')
+    } else {
+      process.stdout.write(formatSkillList(apps, env) + '\n')
+    }
+    return
+  }
+  if (action === 'inspect') {
+    const id = String(args[1] || '').trim()
+    if (!id) {
+      process.stderr.write('cua-rsi: skills inspect requires an app id\n')
+      process.exit(2)
+    }
+    const app = apps.find(item => item.id === id) || apps.find(item => (item.manifest && item.manifest.name) === id)
+    if (!app) {
+      process.stderr.write(`cua-rsi: unknown app "${id}" (registered: ${apps.map(item => item.id).join(', ') || 'none'})\n`)
+      process.exit(1)
+    }
+    if (parsed.json) process.stdout.write(JSON.stringify(skillToJson(app), null, 2) + '\n')
+    else process.stdout.write(formatSkillInspect(app) + '\n')
+    return
+  }
+  process.stderr.write(`cua-rsi: unknown skills action "${action}" (use: list | inspect <app>)\n`)
+  process.exit(2)
+}
+
+function runJev(args, parsed) {
+  const jev = require(path.join(PKG_ROOT, 'lib', 'jev.cjs'))
+  const action = args[0] || 'heads'
+  const options = parsed.options || {}
+
+  if (action === 'heads') {
+    const dir = jev.headsDir(process.env)
+    const manifest = jev.readManifest()
+    const files = fs.existsSync(dir) ? fs.readdirSync(dir).filter(file => file.endsWith('-head.json')).sort() : []
+    const heads = files.map(file => {
+      try {
+        const head = jev.loadHead(path.join(dir, file))
+        return { file, name: file.replace(/-head\.json$/, ''), labels: head.labels, dim: jev.HIDDEN_DIM }
+      } catch (error) {
+        return { file, error: String(error && error.message ? error.message : error) }
+      }
+    })
+    if (parsed.json) {
+      process.stdout.write(JSON.stringify({ dir, manifest, heads }, null, 2) + '\n')
+      return
+    }
+    const lines = [`JEV heads (dir: ${dir})`]
+    if (manifest) {
+      const model = manifest.model_sha256 ? `${manifest.model_sha256.slice(0, 12)}…` : '?'
+      lines.push(`Manifest: ${manifest.model_version || '(unknown)'} · feature ${manifest.feature_version || '?'} · model ${model}`)
+    }
+    for (const head of heads) {
+      lines.push(head.error ? `  ${head.file}  INVALID: ${head.error}` : `  ${head.name.padEnd(28)} [${head.labels.join(', ')}]`)
+    }
+    process.stdout.write(lines.join('\n') + '\n')
+    return
+  }
+
+  if (action === 'prompt') {
+    const text = options.text !== undefined ? options.text : args.slice(1).join(' ')
+    if (!String(text || '').trim()) {
+      process.stderr.write('cua-rsi: jev prompt requires --text <text>\n')
+      process.exit(2)
+    }
+    process.stdout.write(jev.buildPrompt(text) + '\n')
+    return
+  }
+
+  if (action === 'decide') {
+    const text = options.text !== undefined ? options.text : args.slice(1).join(' ')
+    let hidden
+    let hiddenSource = 'file'
+    if (options.hidden) {
+      hidden = jev.readHiddenFile(options.hidden)
+    } else {
+      if (!String(text || '').trim()) {
+        process.stderr.write('cua-rsi: jev decide requires --text <text> when extracting hidden with an extractor\n')
+        process.exit(2)
+      }
+      hidden = jev.extractHidden(text, { extractor: options.extractor })
+      hiddenSource = 'extractor'
+    }
+    const dir = jev.headsDir(process.env)
+    const names = options.head ? [options.head] : ['route', 'action', 'args']
+    const results = {}
+    for (const name of names) {
+      if (!jev.CUA_HEADS[name]) {
+        process.stderr.write(`cua-rsi: unknown JEV head "${name}" (use: route | action | args)\n`)
+        process.exit(2)
+      }
+      results[`cua_${name}`] = jev.scoreHead(jev.loadCuaHead(name, dir), hidden)
+    }
+    if (parsed.json) {
+      process.stdout.write(JSON.stringify({ hiddenDim: hidden.length, hiddenSource, manifest: jev.readManifest(), results }, null, 2) + '\n')
+      return
+    }
+    const lines = []
+    for (const [key, value] of Object.entries(results)) {
+      const probs = Object.entries(value.probabilities).map(([label, p]) => `${label}=${(p * 100).toFixed(1)}%`).join(' ')
+      lines.push(`${key.padEnd(11)} → ${value.label.padEnd(8)} (${(value.confidence * 100).toFixed(1)}%)  ${probs}`)
+    }
+    process.stdout.write(lines.join('\n') + '\n')
+    return
+  }
+
+  process.stderr.write(`cua-rsi: unknown jev action "${action}" (use: heads | prompt | decide)\n`)
+  process.exit(2)
 }
 
 function runEntry(script, driverArgs, driver, base) {
@@ -179,7 +448,15 @@ function main() {
     process.stderr.write(`cua-rsi: ${error.message}\n`)
     process.exit(2)
   }
-  const { command, driver: explicitDriver, trailing } = parsed
+  const { command, driver: explicitDriver, rest } = parsed
+  if (command === 'skills') {
+    runSkills(rest, parsed)
+    return
+  }
+  if (command === 'jev') {
+    runJev(rest, parsed)
+    return
+  }
   if (command !== 'mcp' && command !== 'direct') {
     process.stderr.write(`cua-rsi: unknown command "${command}"\n\n${USAGE}`)
     process.exit(2)
@@ -192,10 +469,14 @@ function main() {
     process.exit(2)
   }
   if (command === 'mcp') {
-    runEntry(path.join(PKG_ROOT, 'index.cjs'), trailing.length ? trailing : ['mcp'], driver, process.env)
+    const childEnv = standaloneEnv(process.env)
+    if (childEnv.CUA_RSI_ALLOW_WRITE !== '1' && childEnv.CUA_RSI_WRITE_APPROVAL === undefined) {
+      childEnv.CUA_RSI_WRITE_APPROVAL = '1'
+    }
+    runEntry(path.join(PKG_ROOT, 'index.cjs'), rest.length ? rest : ['mcp'], driver, childEnv)
     return
   }
-  runEntry(path.join(PKG_ROOT, 'window-cli', 'direct-runner.cjs'), trailing.length ? trailing : ['mcp'], driver, process.env)
+  runEntry(path.join(PKG_ROOT, 'window-cli', 'direct-runner.cjs'), rest.length ? rest : ['mcp'], driver, process.env)
 }
 
 main()

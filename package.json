@@ -1,7 +1,7 @@
 {
   "name": "cua-rsi",
-  "version": "0.2.0",
-  "description": "CUA-RSI — Computer Use Agent with Recursive Self-Improvement. Remote-taught once, locally replayed for free: an MCP server + CLI that turn desktop tasks into versioned, self-tested window scripts.",
+  "version": "0.3.0",
+  "description": "CUA-RSI — Computer Use Agent with Recursive Self-Improvement. Remote-taught once, locally replayed for free: an MCP server + CLI that turn desktop tasks into versioned, self-tested window scripts, with RWKV-0.1B JEV decision heads for local routing.",
   "keywords": [
     "cua",
     "computer-use",
@@ -9,6 +9,8 @@
     "rsi",
     "recursive-self-improvement",
     "self-evolving",
+    "rwkv",
+    "jev",
     "mcp",
     "mcp-server",
     "desktop-automation",
@@ -37,13 +39,16 @@
   "files": [
     "index.cjs",
     "bin/",
+    "lib/",
     "window-cli/engine.cjs",
     "window-cli/direct-runner.cjs",
     "window-cli/lib/",
+    "jev/manifest.json",
+    "jev/heads/",
     "LICENSE"
   ],
   "scripts": {
-    "check": "node --check index.cjs && node --check bin/cua-rsi.cjs && node --check window-cli/engine.cjs && node --check window-cli/direct-runner.cjs && node --check window-cli/lib/tree.cjs"
+    "check": "node --check index.cjs && node --check bin/cua-rsi.cjs && node --check lib/jev.cjs && node --check window-cli/engine.cjs && node --check window-cli/direct-runner.cjs && node --check window-cli/lib/tree.cjs"
   },
   "engines": {
     "node": ">=18"

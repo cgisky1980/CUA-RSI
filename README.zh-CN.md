@@ -69,7 +69,28 @@ CUA-RSI 的决策层是 **JEV**——以 **0.1B RWKV（G1N Int8）为主干**，
 
 决策头由真实遥测驱动进化：只有 `outcome=verified` 且带命令名的样本（只存指令与命令名，不存消息正文、不存截图）进入 `jev-evolve`，按 action / args / route 门禁评估候选，全部门禁通过才发布新版本（`jev-zh-01b-rN`）。这条闭环——**教学 → 自测 → 回放 → 采集 → 重训 → 灰度发布**——就是 CUA-RSI 的 Recursive Self-Improvement。
 
-> **范围说明**：本仓库开源的是 MCP 代理 + 窗口 CLI 技能引擎内核；RWKV-0.1B JEV 决策头与自动进化发布链路运行在 Ai00-X 客户端内，主干推理引擎已开源在 [rwkv-rsv](https://github.com/cgisky1980/rwkv-rsv)。
+> **本仓库已开源**：`jev/manifest.json` + `jev/heads/*`（发布版 `jev-zh-01b-r41`：3 个 CUA 头 + 7 个通用头）以及零依赖运行时 `cua-rsi jev heads | prompt | decide`。RWKV-0.1B 主干通过 [rwkv-rsv](https://github.com/cgisky1980/rwkv-rsv) 运行（新增 `examples/jev_hidden.rs`）；训练/灰度发布闭环（`jev-evolve` + 已验收的 Ai00-X 遥测）留在 Ai00-X。
+
+自己跑通本地决策链路：
+
+```bash
+# 1. 列出内置决策头（模型版本、标签）
+cua-rsi jev heads
+
+# 2. 编译 rwkv-rsv 的 RWKV-0.1B hidden 提取器（一次性）
+git clone --depth 1 https://github.com/cgisky1980/rwkv-rsv ../rwkv-rsv
+(cd ../rwkv-rsv && cargo build --release --example jev_hidden)
+
+# 3. 用真实 0.1B 主干给请求打分
+MODEL_PATH=router-0.1B-int8.st VOCAB_JSON=vocab.json \
+  cua-rsi jev decide --text "打开QQ看看RWKV技术研发群最新消息" \
+  --extractor ../rwkv-rsv/target/release/examples/jev_hidden
+# cua_route   → cua      (100.0%)  other=0.0% cua=100.0%
+# cua_action  → read     (100.0%)  read=100.0% write=0.0% control=0.0%
+# cua_args    → complete (92.1%)   complete=92.1% missing=7.9%
+```
+
+也可以直接给预计算向量：`cua-rsi jev decide --hidden hidden.json [--json]`。
 
 ---
 
@@ -173,6 +194,14 @@ echo '{"command":"recent-messages","args":{"chat":"RWKV"},"pid":1234,"window_id"
 # → {"ok":true,"text":"Alice：..."}
 ```
 
+### 查看它学到的技能
+
+```bash
+cua-rsi skills                       # 列出已登记的窗口技能
+cua-rsi skills inspect notepad       # 查看某技能的 commands、args、risk、版本与使用统计
+cua-rsi skills list --json
+```
+
 ---
 
 ## 会进化的技能
@@ -217,8 +246,14 @@ module.exports = {
 ## CLI 参考
 
 ```text
-cua-rsi mcp [--driver <path>] [-- <cua-driver args...>]   # stdio MCP 服务
-cua-rsi direct [--driver <path>]                          # 回放技能，零 LLM
+cua-rsi mcp [--driver <path>] [-- <cua-driver args...>]        # stdio MCP 服务
+cua-rsi direct [--driver <path>]                               # 回放技能，零 LLM
+cua-rsi skills [list] [--json]                                 # 列出已学到的窗口技能
+cua-rsi skills inspect <app> [--json]                          # 查看单技能命令与统计
+cua-rsi jev heads [--json]                                     # 内置 JEV 0.1B 决策头
+cua-rsi jev prompt --text <text>                               # 输出 JEV 精确提示词
+cua-rsi jev decide --text <text> --extractor <bin> [--json]    # 本地给 CUA 决策头打分
+cua-rsi jev decide --hidden <file> [--head route|action|args]  # 用预计算 hidden 向量打分
 cua-rsi --help | --version
 ```
 
@@ -237,6 +272,9 @@ cua-rsi --help | --version
 | `AI00X_CUA_DRIVER` | 同上，Ai00-X 兼容别名 |
 | `CUA_WINDOW_CLI_DIR` | 独立运行的技能数据目录（默认 `~/.cua/window-cli`） |
 | `AI00X_WINDOW_CLI_DIR` | 技能数据目录覆盖（Ai00-X 兼容） |
+| `CUA_RSI_ALLOW_WRITE=1` | 跳过写命令的 MCP elicitation 审批门（仅限可信本机环境） |
+| `CUA_RSI_JEV_HEADS` | JEV 决策头 JSON 目录（默认：内置 `jev/heads/`） |
+| `CUA_RSI_JEV_EXTRACTOR` | rwkv-rsv `jev_hidden` 二进制路径，用于现场提取 hidden |
 | `AI00_CUA_LOCAL_ONLY=1` | 只暴露 `window_cli`——本地小模型精简模式 |
 
 ---
@@ -245,7 +283,7 @@ cua-rsi --help | --version
 
 - **这是真实的电脑控制。** 技能会在你已登录的应用里点击、输入、发送。只安装你信任的 MCP Server。
 - **按窗口授权，而非整屏**——每个技能绑定窗口/应用并接收 `pid` + `window_id`，通过 UIA 元素 token 定位，不做盲目屏幕坐标点击。
-- **读在写前**——`read` / `navigate` 技能可放心回放；`write` 命令会标记为需要用户审批，支持审批门的宿主（Ai00-X 默认内置）应在执行前请求确认。
+- **读在写前**——`read` / `navigate` 技能可放心回放；`cua-rsi mcp` 收到 `write` 命令时，会在执行前通过 **MCP elicitation 审批提示**询问用户（`allow once?`）。不支持 elicitation 的宿主**默认直接拒绝**；确需无审批写入请显式设置 `CUA_RSI_ALLOW_WRITE=1`（Ai00-X 由前端自带审批门，默认不走 elicitation）。
 - **自测存证**——自测不在真实窗口上通过，技能就不能覆盖可用版本。
 - **视觉只作兜底**——`window_vision` 只用于空 UIA 窗口，且永远不会被保存为脚本。
 
@@ -271,6 +309,9 @@ JEV 是 CUA-RSI 的本地决策头栈，主干是 **0.1B RWKV（G1N Int8）**：
 **需要 GPU 或本地模型吗？**
 不需要。回放是纯 Node.js。JEV 大脑运行在 Ai00-X 客户端内、CPU 即可；主干引擎已在 [rwkv-rsv](https://github.com/cgisky1980/rwkv-rsv) 开源。
 
+**不装 Ai00-X 能跑 JEV 吗？**
+能。决策头与清单已随本仓库 `jev/` 开源，`cua-rsi jev decide` 可在本地打分；只需准备 RWKV-0.1B 权重（`router-0.1B-int8.st` + `vocab.json`）与 rwkv-rsv 的 `jev_hidden` 提取器，或用 `--hidden` 传入自己的 768 维向量。
+
 **这里的 RSI 是什么意思？**
 Recursive Self-Improvement（递归自我进化）：每次成功运行都沉淀为版本化、自测通过的技能；使用统计与失败遥测同时驱动下一轮技能迭代和下一版 JEV 决策头发布，重复任务越来越快、越来越便宜，而不是每次重新烧 token。
 
@@ -281,10 +322,10 @@ Recursive Self-Improvement（递归自我进化）：每次成功运行都沉淀
 
 ## 路线图
 
-- [ ] `cua-rsi skills list / inspect`——已保存技能目录 CLI
-- [ ] 原生 MCP 宿主的内置写命令审批提示
+- [x] `cua-rsi skills list / inspect`——已保存技能目录 CLI
+- [x] 原生 MCP 宿主的内置写命令审批提示（MCP elicitation）
+- [x] 开源 JEV 决策头运行时 + RWKV-0.1B 发布清单（`jev/`、`cua-rsi jev`、`rwkv-rsv` `jev_hidden`）
 - [ ] 技能导出/导入包（在 Agent 之间分享学到的技能）
-- [ ] 开源 JEV 决策头运行时 + RWKV-0.1B 发布清单
 - [ ] 随 `cua-driver` 成熟补齐 macOS / Linux 一等支持
 - [ ] 进化闭环：候选技能影子评估，只有证明有增益才自动安装
 
@@ -297,7 +338,7 @@ CUA-RSI 是一个更大的「本地优先 · RWKV 原生」开源工具箱的一
 | 项目 | 是什么 |
 |---|---|
 | **[AI00-X](https://github.com/cgisky1980/AI00-X)** | CUA-RSI 的诞生地与实战验证场：桌面 AI Agent 客户端（Tauri + Rust + llama.cpp）。 |
-| **[rwkv-rsv](https://github.com/cgisky1980/rwkv-rsv)** | Rust 实现的 RWKV-7 推理引擎（Vulkan 计算着色器，fp16 / int8 / any4）——JEV 背后的主干运行时。 |
+| **[rwkv-rsv](https://github.com/cgisky1980/rwkv-rsv)** | Rust 实现的 RWKV-7 推理引擎（Vulkan 计算着色器，fp16 / int8 / any4）——JEV 背后的主干运行时，新增 `examples/jev_hidden.rs` 供 CUA-RSI 调用。 |
 | **[rwkv-router](https://github.com/cgisky1980/rwkv-router)** | 自进化本地优先 LLM 智能路由器（R0–R3）——同一套 RSI 哲学，帮你砍掉云端 LLM token。 |
 | **[rwkv7-state-embedding](https://github.com/cgisky1980/rwkv7-state-embedding)** | RWKV-7 状态语义嵌入框架——决策头背后的特征表示。 |
 | **[Qwen-Audio-Jev](https://github.com/cgisky1980/Qwen-Audio-Jev)** | 面向音频的问题条件决策头——把 JEV 思路用到语音。 |

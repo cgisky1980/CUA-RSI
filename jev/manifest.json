@@ -1,0 +1,489 @@
+{
+  "calibration": {
+    "completeness": {
+      "by_label": {
+        "complete": [
+          1087,
+          1137
+        ],
+        "missing": [
+          158,
+          173
+        ]
+      },
+      "calibration_sha256": "7db38f8333ba024b6391ae6bfcdcf8ba4ca4ecb225f12337b9dc6cb50dd7a670",
+      "correct": 1245,
+      "counts": {
+        "complete": 13292,
+        "missing": 1323
+      },
+      "n": 1310,
+      "nll": 0.1265258640050888,
+      "temperature": 0.949999988079071,
+      "train_sha256": "9ca16fb6c49e607ccca55c20c97be9320b0751a08a9f2d96f82d4501d9aa48cc"
+    },
+    "continuation": {
+      "by_label": {
+        "followup": [
+          165,
+          225
+        ],
+        "new": [
+          980,
+          1025
+        ]
+      },
+      "calibration_sha256": "84ff161c95759c42616fcabc0a9283f728f4a2495b8320bbc51e32ddefb2eebf",
+      "correct": 1145,
+      "counts": {
+        "followup": 2399,
+        "new": 11916
+      },
+      "n": 1250,
+      "nll": 0.11278943717479706,
+      "temperature": 1.125,
+      "train_sha256": "a4a953bbe21f1173188e673d7f6777f63b9fec28c136362436ca515ee332b817"
+    },
+    "fallback-semantic": {
+      "by_label": {
+        "cancel": [
+          0,
+          0
+        ],
+        "clarify": [
+          36,
+          42
+        ],
+        "delegate": [
+          34,
+          36
+        ],
+        "desktop": [
+          8,
+          9
+        ],
+        "followup": [
+          22,
+          33
+        ],
+        "navigate": [
+          6,
+          6
+        ],
+        "projects": [
+          12,
+          12
+        ],
+        "qa": [
+          89,
+          103
+        ],
+        "search": [
+          121,
+          125
+        ],
+        "tasks": [
+          11,
+          24
+        ]
+      },
+      "calibration_sha256": "775c68403125b440b3136ca39ba5cb28d75656787188d0e5eae5a4a34c80186b",
+      "correct": 339,
+      "counts": {
+        "clarify": 492,
+        "delegate": 684,
+        "desktop": 540,
+        "followup": 600,
+        "navigate": 516,
+        "projects": 432,
+        "qa": 2883,
+        "search": 1192,
+        "tasks": 460
+      },
+      "n": 390,
+      "nll": 0.37871867418289185,
+      "temperature": 0.75,
+      "train_sha256": "19351851a1daa64d555abb7f4ac9ec05e9512c03b723d51e746ef74d3a3cde1f"
+    },
+    "lookup": {
+      "by_label": {
+        "local": [
+          1079,
+          1122
+        ],
+        "search": [
+          125,
+          128
+        ]
+      },
+      "calibration_sha256": "84ff161c95759c42616fcabc0a9283f728f4a2495b8320bbc51e32ddefb2eebf",
+      "correct": 1204,
+      "counts": {
+        "local": 12817,
+        "search": 1498
+      },
+      "n": 1250,
+      "nll": 0.12909477949142456,
+      "temperature": 0.800000011920929,
+      "train_sha256": "a4a953bbe21f1173188e673d7f6777f63b9fec28c136362436ca515ee332b817"
+    },
+    "semantic": {
+      "by_label": {
+        "cancel": [
+          18,
+          22
+        ],
+        "clarify": [
+          152,
+          173
+        ],
+        "delegate": [
+          212,
+          215
+        ],
+        "desktop": [
+          12,
+          14
+        ],
+        "followup": [
+          129,
+          225
+        ],
+        "navigate": [
+          10,
+          10
+        ],
+        "projects": [
+          33,
+          33
+        ],
+        "qa": [
+          256,
+          315
+        ],
+        "search": [
+          124,
+          128
+        ],
+        "tasks": [
+          55,
+          115
+        ]
+      },
+      "calibration_sha256": "84ff161c95759c42616fcabc0a9283f728f4a2495b8320bbc51e32ddefb2eebf",
+      "correct": 1001,
+      "counts": {
+        "cancel": 315,
+        "clarify": 1323,
+        "delegate": 2295,
+        "desktop": 303,
+        "followup": 2399,
+        "navigate": 235,
+        "projects": 443,
+        "qa": 4752,
+        "search": 1498,
+        "tasks": 752
+      },
+      "n": 1250,
+      "nll": 0.2724241018295288,
+      "temperature": 0.675000011920929,
+      "train_sha256": "a4a953bbe21f1173188e673d7f6777f63b9fec28c136362436ca515ee332b817"
+    },
+    "workbench": {
+      "by_label": {
+        "delegate": [
+          215,
+          215
+        ],
+        "projects": [
+          33,
+          33
+        ],
+        "tasks": [
+          115,
+          115
+        ]
+      },
+      "calibration_sha256": "4ff0d51846c5e8ff1a717aaac9d89f43d40a26de07157a0923f11148b2a3ad38",
+      "correct": 363,
+      "counts": {
+        "delegate": 2295,
+        "projects": 443,
+        "tasks": 752
+      },
+      "n": 363,
+      "nll": 0.0036342560779303312,
+      "temperature": 0.25,
+      "train_sha256": "701fa84057a06584cbcf99f540f1ca063effb5d5937ad7bb6d1673a6eb5f6d67"
+    }
+  },
+  "commit": "38a3afd56391e070956a1dcd47d94c40be574ba2",
+  "cua_heads": {
+    "calibration": {
+      "island-cua-action-head.json": {
+        "by_label": {
+          "control": [
+            59,
+            60
+          ],
+          "read": [
+            70,
+            70
+          ],
+          "write": [
+            39,
+            41
+          ]
+        },
+        "correct": 168,
+        "n": 171,
+        "nll": 0.0708503553742797,
+        "temperature": 0.7
+      },
+      "island-cua-args-head.json": {
+        "by_label": {
+          "complete": [
+            160,
+            163
+          ],
+          "missing": [
+            10,
+            12
+          ]
+        },
+        "correct": 170,
+        "n": 175,
+        "nll": 0.12652891958690604,
+        "temperature": 1.6
+      },
+      "island-cua-route-head.json": {
+        "by_label": {
+          "cua": [
+            173,
+            177
+          ],
+          "other": [
+            1342,
+            1373
+          ]
+        },
+        "correct": 1515,
+        "n": 1550,
+        "nll": 0.09088545168308138,
+        "temperature": 0.9
+      }
+    },
+    "candidate": "cua-heads-auto-20261220-131610",
+    "candidate_report_sha256": "1be1a4941a4d20637d7dcece0a1b1033744136b10ede87b4c02d93f5f8cc0d87",
+    "evolved_at": "2026-12-20T13:16:14.188782+00:00",
+    "gates": {
+      "action_ok": true,
+      "args_ok": true,
+      "route_precision_ok": true,
+      "route_recall_ok": true
+    },
+    "route_threshold_scan": {
+      "0.5": {
+        "fn": 4,
+        "fp": 31,
+        "precision": 0.848,
+        "recall": 0.977,
+        "tp": 173
+      },
+      "0.7": {
+        "fn": 5,
+        "fp": 21,
+        "precision": 0.891,
+        "recall": 0.972,
+        "tp": 172
+      },
+      "0.8": {
+        "fn": 9,
+        "fp": 12,
+        "precision": 0.933,
+        "recall": 0.949,
+        "tp": 168
+      },
+      "0.85": {
+        "fn": 11,
+        "fp": 8,
+        "precision": 0.954,
+        "recall": 0.938,
+        "tp": 166
+      },
+      "0.9": {
+        "fn": 14,
+        "fp": 6,
+        "precision": 0.964,
+        "recall": 0.921,
+        "tp": 163
+      },
+      "0.95": {
+        "fn": 23,
+        "fp": 5,
+        "precision": 0.969,
+        "recall": 0.87,
+        "tp": 154
+      }
+    }
+  },
+  "data_sha256": "a5a1364aed0adf0bdafaeba650448f25bc9fc9fe8d0649115a0df5942606e603",
+  "enabled": true,
+  "evolve": {
+    "candidate": "cua-heads-auto-20261220-131610",
+    "from_version": "jev-zh-01b-r39",
+    "gates": {
+      "action_ok": true,
+      "args_ok": true,
+      "route_precision_ok": true,
+      "route_recall_ok": true
+    },
+    "governance": {
+      "runtime_contract": {
+        "combined_sha256": "cc227d37bb8e7d29559aaa00139c71d6d01e14aa321298f3a8aab3e9c1f33f5a",
+        "files": {
+          "dsh-plugins/cua-driver-proxy/window-cli/engine.cjs": "b0c39777115fce58b72972249b3558ab53e3d161bab82ed7530e80e89231135a",
+          "src/web-ui/src/tools/island/store/islandCuaPolicy.ts": "6de07137d33faa299b05b4597307f88a8b95f5ee34eda7dffaaf0f73aebff1a9",
+          "src/web-ui/src/tools/island/store/islandCuaSkills.ts": "d7a8f6ac2300e4ec762b4dbe07c56c60202423b007fd98fc6797dc3ed6ad3937",
+          "src/web-ui/src/tools/island/store/islandCuaSupervisor.ts": "68990b90406e31d6267326f45d1e783c355d5742c91ba399d868039591cb56c3",
+          "src/web-ui/src/tools/island/store/islandDecision.ts": "226bbd8e8ab8bc205381dafd48941c2775e99a34148526fd4d667766352457d8",
+          "src/web-ui/src/tools/island/store/islandDispatchRules.ts": "d09bade8025f74674b2674707cd3ceddd3e160bfcaaf3b3a46e9a5bd451ee45c",
+          "src/web-ui/src/tools/island/store/windowCliCatalog.ts": "974030e3c26ea32aef8cd9667bae2de515b60bd6cc10802d769b6fa50c093612"
+        }
+      },
+      "validator_version": "cua-audit-v1"
+    },
+    "installed_at": "2026-12-20T13:16:14.188782+00:00",
+    "previous_manifest_sha256": "3ba6958052bfed19cc7288c4175eaf33d6aff6cd3f03ff1306287ec0fae081a0",
+    "report_sha256": "1be1a4941a4d20637d7dcece0a1b1033744136b10ede87b4c02d93f5f8cc0d87",
+    "trainer": "jev-evolve",
+    "trainer_version": "0.1.0"
+  },
+  "feature_version": "spec-base-seedq",
+  "files": {
+    "island-completeness-head.json": "a735ae271532afc9b440ee65e36f551b106a879280d50956471e7d60edd7d37c",
+    "island-continuation-head.json": "cb6a47ba656669bc493467d547b4b9310fb01fcd34440b71adc5e2c867530882",
+    "island-cua-action-head.json": "b5f57d94ca4026c036ab3fb420ae72fac1cd6bdb1b4880d9c5499a075f866b0b",
+    "island-cua-args-head.json": "b8596b2d5a526e432560f80d948d615d8098db36d0598023dbd5d5ed32ee83c2",
+    "island-cua-route-head.json": "c06568c7f640ee7f3ba316a28817202c915e3ad2e31439df9941ce3bd37edf94",
+    "island-fallback-semantic-head.json": "c34cd0b8c0e78e6a2b7cd021951ec6ed55863ffc150d213870339acf46b52229",
+    "island-lookup-head.json": "e7f5058153c15865da38e2c499b6f75f5ff3762d1be96a9571ee49ad8ae2424c",
+    "island-route-head.json": "0b37447b9bf426623f3d8e720797d4967f4ecfc2cd95beabfc76680734d82ddf",
+    "island-semantic-head.json": "2fe53a8b2520d8a793782873e661e7055a8ac89b55d3df566b4a586852a4178d",
+    "island-workbench-head.json": "3a95574d11ae60e71dd9031764cca824afb337eb77cf6c264103376b9c82ffc6"
+  },
+  "include_brief": false,
+  "inputs": {
+    "completeness": {
+      "completeness.all.features.jsonl": "d89cc566e13e7a8b69c43f0010953c988730d4bd2a2fb70ae34a06185721faca"
+    },
+    "continuation": {
+      "continuation.all.features.jsonl": "0ab9bb131a38037c8e089033af5d4d1ca970b4201a979538e89ccc8164d9604f"
+    },
+    "contrast": {
+      "batch": 16,
+      "count": 1700,
+      "extractor_sha256": "f8d26961aaeb9e5c66e162c45304a3d2afaaa5c061d847883784007383b99d11",
+      "feature_version": "spec-base-seedq",
+      "features_sha256": "a3a0bd6264652c2172420552d4af8e05ab58b53117c8914ad69104a83a9dcf94",
+      "max_tokens": 512,
+      "model_sha256": "d6f7507f3ab62f8ca66de55e27d37455b7ea739141cc73810ef38b2ac9d5e483",
+      "prompt_sha256": "5eaa738ee5e7f530c49333c5ba538a26386da90813d35eee26f35a4ac15deafd",
+      "vocab_sha256": "d0240333485ed4e21265d76a1b053dd3837f56c6f86f3a11202c7452803a6ed0"
+    },
+    "dialogue": {
+      "batch": 16,
+      "count": 2426,
+      "extractor_sha256": "f8d26961aaeb9e5c66e162c45304a3d2afaaa5c061d847883784007383b99d11",
+      "feature_version": "spec-base-seedq",
+      "features_sha256": "0b289bd98bc62557f211d9f244db244693938b12441e337426fd344618ad15a4",
+      "max_tokens": 512,
+      "model_sha256": "d6f7507f3ab62f8ca66de55e27d37455b7ea739141cc73810ef38b2ac9d5e483",
+      "prompt_sha256": "e96ca39d572a6109a4f720c38d51cb27bfc0ccf5a77ba79eb66e109f2489dd3e",
+      "vocab_sha256": "d0240333485ed4e21265d76a1b053dd3837f56c6f86f3a11202c7452803a6ed0"
+    },
+    "fresh": {
+      "batch": 16,
+      "count": 2628,
+      "extractor_sha256": "f8d26961aaeb9e5c66e162c45304a3d2afaaa5c061d847883784007383b99d11",
+      "feature_version": "spec-base-seedq",
+      "features_sha256": "14160cc2c033181ad721a57a726b320f64c13eb4200f7a5a68ce22479246c7be",
+      "max_tokens": 512,
+      "model_sha256": "d6f7507f3ab62f8ca66de55e27d37455b7ea739141cc73810ef38b2ac9d5e483",
+      "prompt_sha256": "fccad7a564d08f1253d2815a3b6c39916449a21ad37864be8ca65d5467a814df",
+      "vocab_sha256": "d0240333485ed4e21265d76a1b053dd3837f56c6f86f3a11202c7452803a6ed0"
+    },
+    "general": {
+      "batch": 16,
+      "count": 864,
+      "extractor_sha256": "f8d26961aaeb9e5c66e162c45304a3d2afaaa5c061d847883784007383b99d11",
+      "feature_version": "spec-base-seedq",
+      "features_sha256": "731d6f5b87197e080543a4cf10135fda34340eb4be91d560e06ff9fdfd88dc5b",
+      "max_tokens": 512,
+      "model_sha256": "d6f7507f3ab62f8ca66de55e27d37455b7ea739141cc73810ef38b2ac9d5e483",
+      "prompt_sha256": "7032b647a17c5a14a04299fe3e3259db1a0bd30db9d8be8cb5e1bff6a19e5f84",
+      "vocab_sha256": "d0240333485ed4e21265d76a1b053dd3837f56c6f86f3a11202c7452803a6ed0"
+    },
+    "goals": {
+      "batch": 16,
+      "count": 1823,
+      "extractor_sha256": "f8d26961aaeb9e5c66e162c45304a3d2afaaa5c061d847883784007383b99d11",
+      "feature_version": "spec-base-seedq",
+      "features_sha256": "8d692e80ac052201e4d601e38e346b24587e7b9f550254ef13260b3446763bbd",
+      "max_tokens": 512,
+      "model_sha256": "d6f7507f3ab62f8ca66de55e27d37455b7ea739141cc73810ef38b2ac9d5e483",
+      "prompt_sha256": "28dff4b36becf681ba75e3f52a37b85c7ef62d5aa686dd5b90fda3f7fbfb5fed",
+      "vocab_sha256": "d0240333485ed4e21265d76a1b053dd3837f56c6f86f3a11202c7452803a6ed0"
+    },
+    "historical": {
+      "extract_router_features.exe": "f8d26961aaeb9e5c66e162c45304a3d2afaaa5c061d847883784007383b99d11",
+      "route-eval-v1-prompts.jsonl": "92ad90c546f2c6face423b9ba5177d1e588b1459efff9611129ebb86defcb65f",
+      "route-eval-v1.features.jsonl": "c737240f6310108301f660e556d15bb41731c4a7075efbaa0ecf6f050152d43f",
+      "route-eval-v1.jsonl": "a343fc765a4e6c46ea21fb1e600244be0849ae632d413c2d0d378e96f7d65837",
+      "route-train-v1-prompts.jsonl": "32a8fa70d13e0a25386f362f58d950635c799db0dfc94fc8aa686214369ca94e",
+      "route-train-v1.features.jsonl": "ce223ebe6b148ab023fe36eae9c3abc9179c59279892de5f0bc2d371addf3d0f",
+      "route-train-v1.jsonl": "2c64c736c3175ba52745d6c3fe0de85ab688b80b9f42fb71fb4e4405d31a8d6b",
+      "router-0.1B-int8.st": "d6f7507f3ab62f8ca66de55e27d37455b7ea739141cc73810ef38b2ac9d5e483",
+      "vocab.json": "d0240333485ed4e21265d76a1b053dd3837f56c6f86f3a11202c7452803a6ed0"
+    },
+    "massive": {
+      "batch": 16,
+      "count": 1501,
+      "extractor_sha256": "f8d26961aaeb9e5c66e162c45304a3d2afaaa5c061d847883784007383b99d11",
+      "feature_version": "spec-base-seedq",
+      "features_sha256": "4c5701c0994b08f2355b78e0bd0d81018a945b3c6480f1d486f7095150c254a6",
+      "max_tokens": 512,
+      "model_sha256": "d6f7507f3ab62f8ca66de55e27d37455b7ea739141cc73810ef38b2ac9d5e483",
+      "prompt_sha256": "e2dba5639433751b99c36b377e9d5224d1b70e75b3175ce926631e83502a9111",
+      "vocab_sha256": "d0240333485ed4e21265d76a1b053dd3837f56c6f86f3a11202c7452803a6ed0"
+    },
+    "pairs": {
+      "batch": 16,
+      "count": 1426,
+      "extractor_sha256": "f8d26961aaeb9e5c66e162c45304a3d2afaaa5c061d847883784007383b99d11",
+      "feature_version": "spec-base-seedq",
+      "features_sha256": "682db3449fe30abc262ed9c11780a89ce9df74f135d9526aa32ed15a5612e54e",
+      "max_tokens": 512,
+      "model_sha256": "d6f7507f3ab62f8ca66de55e27d37455b7ea739141cc73810ef38b2ac9d5e483",
+      "prompt_sha256": "3a37ffe31346443188d593daabacf942543b234300fd38a250d9e2bc37ed8204",
+      "vocab_sha256": "d0240333485ed4e21265d76a1b053dd3837f56c6f86f3a11202c7452803a6ed0"
+    },
+    "v3-v4": {
+      "batch": 16,
+      "count": 1830,
+      "extractor_sha256": "f8d26961aaeb9e5c66e162c45304a3d2afaaa5c061d847883784007383b99d11",
+      "feature_version": "spec-base-seedq",
+      "features_sha256": "18bd55ef9df50b909e63fd7a02fab195ce258b329f6422923cb0fe0394113bef",
+      "max_tokens": 512,
+      "model_sha256": "d6f7507f3ab62f8ca66de55e27d37455b7ea739141cc73810ef38b2ac9d5e483",
+      "prompt_sha256": "7e7592066bf168dd2d6887af24a3089f3b80f9df9c2a163af121596c2735bf87",
+      "vocab_sha256": "d0240333485ed4e21265d76a1b053dd3837f56c6f86f3a11202c7452803a6ed0"
+    }
+  },
+  "locale": "zh",
+  "model_sha256": "d6f7507f3ab62f8ca66de55e27d37455b7ea739141cc73810ef38b2ac9d5e483",
+  "model_version": "jev-zh-01b-r41",
+  "seed": 42,
+  "torch_version": "2.15.0+cpu",
+  "vocab_sha256": "d0240333485ed4e21265d76a1b053dd3837f56c6f86f3a11202c7452803a6ed0"
+}

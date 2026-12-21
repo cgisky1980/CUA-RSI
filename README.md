@@ -69,7 +69,28 @@ CUA-RSI's decision layer is **JEV** — a **0.1B RWKV (G1N Int8) backbone** with
 
 The heads are trained and evolved from real telemetry: verified skill runs (`outcome=verified`, command name only — no message content, no screenshots) feed `jev-evolve`, gate candidates on action/args/route metrics, and only install a new version (`jev-zh-01b-rN`) when the gates pass. That closed loop — **teach → self-test → replay → collect → retrain → roll out** — is the Recursive Self-Improvement part of CUA-RSI.
 
-> **Scope note:** the open-source kernel in this repo is the MCP proxy + window-CLI skill engine. The RWKV-0.1B JEV heads and evolution rollout live in the Ai00-X runtime; the backbone runtime is open source in [rwkv-rsv](https://github.com/cgisky1980/rwkv-rsv).
+> **Open-source in this repo:** `jev/manifest.json` + `jev/heads/*` (release `jev-zh-01b-r41`: the 3 CUA heads + 7 general heads) and a zero-dependency runtime — `cua-rsi jev heads | prompt | decide`. The RWKV-0.1B backbone runs through [rwkv-rsv](https://github.com/cgisky1980/rwkv-rsv) (new `examples/jev_hidden.rs`). The closed-loop training/rollout pipeline (`jev-evolve` + verified Ai00-X telemetry) stays in Ai00-X.
+
+Run the full local decision path yourself:
+
+```bash
+# 1. list the bundled heads (model version, labels)
+cua-rsi jev heads
+
+# 2. build the RWKV-0.1B hidden extractor from rwkv-rsv (one-time)
+git clone --depth 1 https://github.com/cgisky1980/rwkv-rsv ../rwkv-rsv
+(cd ../rwkv-rsv && cargo build --release --example jev_hidden)
+
+# 3. score a request with the real 0.1B backbone
+MODEL_PATH=router-0.1B-int8.st VOCAB_JSON=vocab.json \
+  cua-rsi jev decide --text "打开QQ看看RWKV技术研发群最新消息" \
+  --extractor ../rwkv-rsv/target/release/examples/jev_hidden
+# cua_route   → cua      (100.0%)  other=0.0% cua=100.0%
+# cua_action  → read     (100.0%)  read=100.0% write=0.0% control=0.0%
+# cua_args    → complete (92.1%)   complete=92.1% missing=7.9%
+```
+
+Precomputed vectors work too: `cua-rsi jev decide --hidden hidden.json [--json]`.
 
 ---
 
@@ -173,6 +194,14 @@ echo '{"command":"recent-messages","args":{"chat":"RWKV"},"pid":1234,"window_id"
 # → {"ok":true,"text":"Alice：..."}
 ```
 
+### Inspect the skills it has learned
+
+```bash
+cua-rsi skills                       # list registered per-window skills
+cua-rsi skills inspect notepad       # commands, args, risk, version, usage stats
+cua-rsi skills list --json
+```
+
 ---
 
 ## Skills that evolve
@@ -217,8 +246,14 @@ What the engine guarantees:
 ## CLI reference
 
 ```text
-cua-rsi mcp [--driver <path>] [-- <cua-driver args...>]   # stdio MCP server
-cua-rsi direct [--driver <path>]                          # replay a skill, zero LLM
+cua-rsi mcp [--driver <path>] [-- <cua-driver args...>]        # stdio MCP server
+cua-rsi direct [--driver <path>]                               # replay a skill, zero LLM
+cua-rsi skills [list] [--json]                                 # list learned window skills
+cua-rsi skills inspect <app> [--json]                          # one skill's commands & stats
+cua-rsi jev heads [--json]                                     # bundled JEV 0.1B heads
+cua-rsi jev prompt --text <text>                               # exact JEV prompt for extractors
+cua-rsi jev decide --text <text> --extractor <bin> [--json]    # score CUA heads locally
+cua-rsi jev decide --hidden <file> [--head route|action|args]  # score from a precomputed vector
 cua-rsi --help | --version
 ```
 
@@ -237,6 +272,9 @@ cua-rsi --help | --version
 | `AI00X_CUA_DRIVER` | Alias kept for Ai00-X compatibility |
 | `CUA_WINDOW_CLI_DIR` | Skill data dir for standalone use (default `~/.cua/window-cli`) |
 | `AI00X_WINDOW_CLI_DIR` | Skill data dir override (Ai00-X compatible) |
+| `CUA_RSI_ALLOW_WRITE=1` | Skip the MCP elicitation approval gate for write commands (trusted local setups only) |
+| `CUA_RSI_JEV_HEADS` | Folder of JEV head JSON files (default: bundled `jev/heads/`) |
+| `CUA_RSI_JEV_EXTRACTOR` | Path to the `rwkv-rsv` `jev_hidden` binary for on-the-fly hidden extraction |
 | `AI00_CUA_LOCAL_ONLY=1` | Expose only `window_cli` — slim mode for local small models |
 
 ---
@@ -245,7 +283,7 @@ cua-rsi --help | --version
 
 - **This is real computer control.** Skills click, type and send in your logged-in apps. Only install MCP servers you trust.
 - **Scoped, not whole-screen** — every skill is bound to a window/app and receives `pid` + `window_id`; targets are resolved through UIA element tokens, not blind screen coordinates.
-- **Read before write** — `read` / `navigate` skills are safe to replay; `write` commands are flagged as requiring user approval. MCP hosts that support approval gates (Ai00-X does out of the box) should require confirmation before executing them.
+- **Read before write** — `read` / `navigate` skills replay without prompts. In `cua-rsi mcp`, a `write` command triggers an **MCP elicitation approval prompt** (`allow once?`) before anything executes. Hosts without elicitation support are **denied by default**; set `CUA_RSI_ALLOW_WRITE=1` explicitly if you want blind writes (Ai00-X drives its own approval gate in the UI and bypasses elicitation by design).
 - **Self-test attestation** — a skill cannot overwrite a working version unless its self-test passes on the real window.
 - **Vision is a last resort** — `window_vision` is for empty-UIA windows only and is never saved as a script.
 
@@ -268,6 +306,9 @@ Those automate websites through the DOM. CUA-RSI automates **native desktop appl
 **What is the RWKV-0.1B JEV backbone?**
 JEV is CUA-RSI's local decision-head stack on a **0.1B RWKV (G1N Int8)** backbone: route (other/cua), action (read/write/control), args (complete/missing) and general routing heads share a single forward pass. It runs locally in milliseconds and is retrained from verified telemetry — 0.1B is small enough to be free, large enough to route accurately.
 
+**Can I run JEV without Ai00-X?**
+Yes. The heads and manifest ship in `jev/`, and `cua-rsi jev decide` scores them locally. You only need the RWKV-0.1B weights (`router-0.1B-int8.st` + `vocab.json`) and the `rwkv-rsv` `jev_hidden` extractor binary; or pass your own 768-dim vector with `--hidden`.
+
 **Do I need a GPU or a local model?**
 No. Replay is pure Node.js. The JEV brain lives in the Ai00-X runtime and runs on CPU; the backbone engine is open source in [rwkv-rsv](https://github.com/cgisky1980/rwkv-rsv).
 
@@ -281,10 +322,10 @@ It says exactly what it is: a **Computer Use Agent** that **recursively self-imp
 
 ## Roadmap
 
-- [ ] `cua-rsi skills list / inspect` — catalog CLI for saved skills
-- [ ] Built-in write-command approval prompt for raw MCP hosts
+- [x] `cua-rsi skills list / inspect` — catalog CLI for saved skills
+- [x] Built-in write-command approval prompt for raw MCP hosts (MCP elicitation)
+- [x] Open-source the JEV head runtime + RWKV-0.1B release manifest (`jev/`, `cua-rsi jev`, `rwkv-rsv` `jev_hidden`)
 - [ ] Skill export / import bundles (share a learned skill between agents)
-- [ ] Open-source the JEV head runtime + RWKV-0.1B release manifest
 - [ ] First-class macOS / Linux parity as `cua-driver` matures
 - [ ] Evolution loop: shadow-evaluate candidate skills, auto-install only on proven gains
 
@@ -297,7 +338,7 @@ CUA-RSI is part of a larger local-first, RWKV-native open-source toolkit:
 | Project | What it is |
 |---|---|
 | **[AI00-X](https://github.com/cgisky1980/AI00-X)** | The desktop AI agent where CUA-RSI was born and battle-tested (Tauri + Rust + llama.cpp). |
-| **[rwkv-rsv](https://github.com/cgisky1980/rwkv-rsv)** | RWKV-7 inference engine in Rust (Vulkan compute shaders, fp16 / int8 / any4) — the backbone runtime behind JEV. |
+| **[rwkv-rsv](https://github.com/cgisky1980/rwkv-rsv)** | RWKV-7 inference engine in Rust (Vulkan compute shaders, fp16 / int8 / any4) — the backbone runtime behind JEV, ships `examples/jev_hidden.rs` for CUA-RSI. |
 | **[rwkv-router](https://github.com/cgisky1980/rwkv-router)** | Self-evolving local-first LLM smart router (R0–R3) — the same RSI philosophy, cutting cloud LLM tokens. |
 | **[rwkv7-state-embedding](https://github.com/cgisky1980/rwkv7-state-embedding)** | RWKV-7 state semantic embedding framework — the feature representation behind decision heads. |
 | **[Qwen-Audio-Jev](https://github.com/cgisky1980/Qwen-Audio-Jev)** | Question-conditioned decision heads for audio — the JEV idea applied to speech. |
