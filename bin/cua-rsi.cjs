@@ -507,6 +507,12 @@ async function runVisual(args, parsed) {
       const res = await visual.visualStatus({ env })
       if (parsed.json) {
         process.stdout.write(JSON.stringify(res, null, 2) + '\n')
+      } else if (res.backend === 'qwen35-vl') {
+        process.stdout.write([
+          `Visual VL: url=${res.model.url} healthy=${res.server_healthy} managed=${res.model.managed}`,
+          `  model: ${res.model.model || '(external llama-server)'}`,
+          `  confidence: ${res.parse_confidence}  threshold: ${res.default_threshold}`,
+        ].join('\n') + '\n')
       } else {
         process.stdout.write([
           `Visual JEV: device=${res.device} features=${res.model.features} checkpoint=${res.model.checkpoint}`,
@@ -537,13 +543,15 @@ async function runVisual(args, parsed) {
         if (parsed.json) {
           process.stdout.write(JSON.stringify(res, null, 2) + '\n')
         } else {
+          const backend = res.backend || 'jev'
           const lines = [
-            `visual_jev ground: selected=${res.selected} confidence=${(res.confidence * 100).toFixed(1)}% margin=${(res.margin * 100).toFixed(1)}% needs_teacher=${res.needs_teacher} threshold=${res.threshold}`,
+            `visual_${backend} ground: selected=${res.selected} confidence=${(res.confidence * 100).toFixed(1)}% margin=${(res.margin * 100).toFixed(1)}% needs_teacher=${res.needs_teacher} threshold=${res.threshold}`,
             `  target="${res.target_text}" bbox_px=[${res.bbox_px.join(', ')}] center_px=[${res.center_px.join(', ')}] screenshot=${res.image_size.join('x')}`,
-            `  memory: seen=${res.memory.seen} exemplars=${res.memory.exemplars} names=${res.memory.names}`,
           ]
+          if (res.memory) lines.push(`  memory: seen=${res.memory.seen} exemplars=${res.memory.exemplars} names=${res.memory.names}`)
+          if (res.vl_bbox) lines.push(`  vl_bbox=[${res.vl_bbox.join(', ')}] elapsed_ms=${res.elapsed_ms} raw="${String(res.raw_response || '').slice(0, 80)}"`)
           for (const cand of res.candidates || []) {
-            lines.push(`  #${cand.index} prob=${(cand.prob * 100).toFixed(1)}% center_px=[${cand.center_px.join(', ')}] ocr="${String(cand.ocr_text || '').slice(0, 80)}"`)
+            lines.push(`  #${cand.index} prob=${(cand.prob * 100).toFixed(1)}% center_px=[${cand.center_px.join(', ')}] bbox_px=[${cand.bbox_px.join(', ')}] text="${String(cand.ocr_text || '').slice(0, 80)}"`)
           }
           process.stdout.write(lines.join('\n') + '\n')
         }
@@ -565,8 +573,10 @@ async function runVisual(args, parsed) {
       const res = await visual.visualRemember(payload, { env })
       if (parsed.json) {
         process.stdout.write(JSON.stringify(res, null, 2) + '\n')
+      } else if (res.stored === false) {
+        process.stdout.write(`visual_${res.backend || 'jev'} remember: target="${res.display}" stored=false (${res.note || 'no-op'})\n`)
       } else {
-        process.stdout.write(`visual_jev remember: target="${res.display}" exemplars_for_name=${res.exemplars_for_name} deduplicated=${res.deduplicated} memory=${res.memory_exemplars} exemplars/${res.memory_names} names @ ${res.memory_path}\n`)
+        process.stdout.write(`visual_${res.backend || 'jev'} remember: target="${res.display}" exemplars_for_name=${res.exemplars_for_name} deduplicated=${res.deduplicated} memory=${res.memory_exemplars} exemplars/${res.memory_names} names @ ${res.memory_path}\n`)
       }
       return
     }
