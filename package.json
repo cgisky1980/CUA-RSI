@@ -1,0 +1,47 @@
+{
+  "name": "handvolution",
+  "version": "0.2.0",
+  "description": "Give any AI agent hands that evolve — remote-taught once, locally replayed for free. MCP server + CLI that turns desktop tasks into versioned, self-tested window scripts.",
+  "keywords": [
+    "mcp",
+    "mcp-server",
+    "computer-use",
+    "desktop-automation",
+    "windows",
+    "uia",
+    "ai-agents",
+    "self-evolving",
+    "local-first",
+    "cli",
+    "claude",
+    "cursor"
+  ],
+  "license": "MIT",
+  "author": "CG Wing",
+  "homepage": "https://github.com/cgisky1980/handvolution#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cgisky1980/handvolution.git"
+  },
+  "bugs": {
+    "url": "https://github.com/cgisky1980/handvolution/issues"
+  },
+  "main": "index.cjs",
+  "bin": {
+    "handvolution": "bin/handvolution.cjs"
+  },
+  "files": [
+    "index.cjs",
+    "bin/",
+    "window-cli/engine.cjs",
+    "window-cli/direct-runner.cjs",
+    "window-cli/lib/",
+    "LICENSE"
+  ],
+  "scripts": {
+    "check": "node --check index.cjs && node --check bin/handvolution.cjs && node --check window-cli/engine.cjs && node --check window-cli/direct-runner.cjs && node --check window-cli/lib/tree.cjs"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
