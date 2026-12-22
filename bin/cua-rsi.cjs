@@ -507,7 +507,7 @@ async function runVisual(args, parsed) {
       const res = await visual.visualStatus({ env })
       if (parsed.json) {
         process.stdout.write(JSON.stringify(res, null, 2) + '\n')
-      } else if (res.backend === 'qwen35-vl') {
+      } else if (res.backend === 'vl') {
         process.stdout.write([
           `Visual VL: url=${res.model.url} healthy=${res.server_healthy} managed=${res.model.managed}`,
           `  model: ${res.model.model || '(external llama-server)'}`,
