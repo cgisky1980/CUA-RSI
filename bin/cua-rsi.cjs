@@ -510,8 +510,8 @@ async function runVisual(args, parsed) {
       } else if (res.backend === 'vl') {
         process.stdout.write([
           `Visual VL: url=${res.model.url} healthy=${res.server_healthy} managed=${res.model.managed}`,
-          `  model: ${res.model.model || '(external llama-server)'}`,
-          `  confidence: ${res.parse_confidence}  threshold: ${res.default_threshold}`,
+          `  model: ${res.model.model || '(external llama-server)'}  profile: ${res.profile || res.model.profile || 'generic'}`,
+          `  confidence: ${res.parse_confidence}  threshold: ${res.default_threshold}${res.model.config ? `  config: ${res.model.config}` : ''}`,
         ].join('\n') + '\n')
       } else {
         process.stdout.write([
