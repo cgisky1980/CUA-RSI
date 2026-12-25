@@ -148,7 +148,7 @@ flowchart LR
 1. **MCP 代理**——`cua-rsi mcp` 坐在 MCP 客户端与 `cua-driver` 之间，只暴露 3 个工具而不是 63 个：
    - `window_cli`——执行已登记的窗口命令（读 → 定位 → 动作 → 校验，一次调用完成）
    - `window_cli_save_script`——编写/进化窗口 CLI 脚本（原子写入、强制自测、版本化）
-   - `window_vision`——UIA 为空的窗口的截图/坐标兜底，支持本地定位（`action:"ground"`，候选可带 `source:"uia"|"ocr"`）与视觉样例记忆管理（jev 后端的 `list`/`forget`/`export`/`import`）
+   - `window_vision`——UIA 为空的窗口的截图/坐标兜底，支持本地定位（`action:"ground"`，候选可带 `source:"uia"|"ocr"`）与按 app/window 作用域、带 TTL 失效淘汰的视觉样例记忆（jev 后端的 `remember`/`list`/`forget`/`prune`/`export`/`import`）
 2. **技能引擎**——按应用清单 + CommonJS 脚本，在隔离的 `node:vm` 中运行（无 `require` / `process` / `fs`），只能通过 `ctx.callTool` 调用白名单内的 cua-driver 工具。
 3. **直连执行器**——`cua-rsi direct` 从 stdin 读取一行 JSON，在独立 Node 进程中回放已保存命令，**零模型调用**。
 4. **JEV 本地大脑**——0.1B RWKV 决策头在本地完成意图路由、动作风险分级与缺参判断，不触碰远端模型。

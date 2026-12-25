@@ -148,7 +148,7 @@ flowchart LR
 1. **Proxy** — `cua-rsi mcp` sits between your MCP client and `cua-driver`, exposing only three tools instead of 63:
    - `window_cli` — run a registered per-window command (read → locate → act → verify, one call)
    - `window_cli_save_script` — author / evolve a per-window CLI script (atomic, self-tested, versioned)
-   - `window_vision` — screenshot/coordinate fallback for windows with an empty UIA tree, with local grounding (`action:"ground"`, optional candidates carrying `source:"uia"|"ocr"`) and exemplar-memory management (`list`/`forget`/`export`/`import` on the jev backend)
+   - `window_vision` — screenshot/coordinate fallback for windows with an empty UIA tree, with local grounding (`action:"ground"`, optional candidates carrying `source:"uia"|"ocr"`) and app/window-scoped exemplar memory with TTL eviction (`remember`/`list`/`forget`/`prune`/`export`/`import` on the jev backend)
 2. **Skill engine** — per-app manifests + CommonJS scripts run in an isolated `node:vm` (no `require`, no `process`, no `fs`), calling only a whitelisted set of cua-driver tools via `ctx.callTool`.
 3. **Direct runner** — `cua-rsi direct` replays a saved command from stdin JSON in a standalone Node process, **zero model calls**.
 4. **JEV local brain** — the 0.1B RWKV decision heads route intent, infer action risk, and catch missing args locally before any remote model is touched.

@@ -74,14 +74,19 @@ Usage:
       (--bbox x0,y0,x1,y1 | --box-px x0,y0,x1,y1 | --click x,y [--width 48 --height 48])
       [--instruction <text>] [--source teacher] [--memory <npz>] [--json]
       Store a verified control crop as a visual exemplar (remote-teacher memory; no retrain).
-  cua-rsi visual list [--filter <text>] [--limit <n>] [--memory <npz>] [--json]
+  cua-rsi visual list [--filter <text>] [--limit <n>] [--app <app>] [--window <win>]
+      [--stale] [--memory <npz>] [--json]
       List stored visual memory targets (jev backend; vl keeps no exemplar memory).
-  cua-rsi visual forget (--target-text <text> | --key <key> | --all) [--memory <npz>] [--json]
-      Remove one target (or all) from visual memory.
+  cua-rsi visual forget (--target-text <text> | --key <key> | --app <app> | --window <win> | --all)
+      [--memory <npz>] [--json]
+      Remove matching entries from visual memory.
+  cua-rsi visual prune [--ttl-days <n>] [--max-per-name <n>] [--max-exemplars <n>]
+      [--app <app>] [--window <win>] [--dry-run] [--memory <npz>] [--json]
+      Evict stale (older than TTL) and overflow memory entries.
   cua-rsi visual export --out <npz> [--memory <npz>] [--json]
       Export a copy of the visual memory file.
   cua-rsi visual import --path <npz> [--mode merge|replace] [--memory <npz>] [--json]
-      Import visual exemplars (merge dedupes by crop vector).
+      Import visual exemplars (merge dedupes by crop vector within the same key+scope).
   cua-rsi --help | --version
 
 Environment:
@@ -105,6 +110,8 @@ Environment:
   CUA_RSI_VISUAL_VISION_DIR / CUA_RSI_VISUAL_CHECKPOINT / CUA_RSI_VISUAL_MEMORY
                          Visual JEV SigLIP2 dir / fusion checkpoint / exemplar memory npz
   CUA_RSI_VISUAL_THRESHOLD  Default needs-teacher confidence threshold (default 0.6)
+  CUA_RSI_VISUAL_MEMORY_TTL_DAYS / CUA_RSI_VISUAL_MEMORY_MAX_EXEMPLARS / CUA_RSI_VISUAL_MEMORY_MAX_PER_NAME
+                         Visual memory expiry (default 30 days) and eviction caps (5000 / 8)
   AI00_CUA_LOCAL_ONLY=1  Expose only window_cli (slim mode for local small models)
 
 Prerequisite: cua-driver (from https://github.com/trycua/cua) installed and on PATH,
@@ -187,7 +194,7 @@ function parseCommand(argv) {
       if (!result.driver) throw new Error('--driver requires a path')
       continue
     }
-    const valueOption = /^--(text|hidden|head|extractor|app|pid|window-id|command|args|image|target-text|candidates|threshold|bbox|box-px|click|width|height|instruction|memory|source|max-candidates|path|out|mode|filter|limit|key)(?:=(.*))?$/.exec(token)
+    const valueOption = /^--(text|hidden|head|extractor|app|pid|window-id|command|args|image|target-text|candidates|threshold|bbox|box-px|click|width|height|instruction|memory|source|max-candidates|path|out|mode|filter|limit|key|window|ttl-days|max-per-name|max-exemplars)(?:=(.*))?$/.exec(token)
     if (valueOption) {
       let value = valueOption[2]
       if (value === undefined) {
@@ -212,6 +219,14 @@ function parseCommand(argv) {
     }
     if (token === '--all') {
       result.options.all = true
+      continue
+    }
+    if (token === '--stale') {
+      result.options.stale = true
+      continue
+    }
+    if (token === '--dry-run') {
+      result.options['dry-run'] = true
       continue
     }
     if (token === '--no-escalate') {
@@ -551,6 +566,8 @@ async function runVisual(args, parsed) {
         }
         if (options.threshold !== undefined) payload.threshold = Number(options.threshold)
         if (options['max-candidates'] !== undefined) payload.max_candidates = Number(options['max-candidates'])
+        if (options.app) payload.app = String(options.app)
+        if (options.window) payload.window = String(options.window)
         const res = await visual.visualGround(payload, { env })
         if (parsed.json) {
           process.stdout.write(JSON.stringify(res, null, 2) + '\n')
@@ -560,7 +577,10 @@ async function runVisual(args, parsed) {
             `visual_${backend} ground: selected=${res.selected} confidence=${(res.confidence * 100).toFixed(1)}% margin=${(res.margin * 100).toFixed(1)}% needs_teacher=${res.needs_teacher} threshold=${res.threshold}`,
             `  target="${res.target_text}" bbox_px=[${res.bbox_px.join(', ')}] center_px=[${res.center_px.join(', ')}] screenshot=${res.image_size.join('x')}`,
           ]
-          if (res.memory) lines.push(`  memory: seen=${res.memory.seen} exemplars=${res.memory.exemplars} names=${res.memory.names}`)
+          if (res.memory) {
+            const scope = res.memory.app || res.memory.window ? ` scope=${res.memory.app || '*'}/${res.memory.window || '*'}` : ''
+            lines.push(`  memory: seen=${res.memory.seen} exemplars=${res.memory.exemplars} names=${res.memory.names}${scope}`)
+          }
           if (res.vl_bbox) lines.push(`  vl_bbox=[${res.vl_bbox.join(', ')}] elapsed_ms=${res.elapsed_ms} raw="${String(res.raw_response || '').slice(0, 80)}"`)
           for (const cand of res.candidates || []) {
             const src = cand.source ? ` source=${cand.source}` : ''
@@ -583,6 +603,8 @@ async function runVisual(args, parsed) {
       }
       if (options.height !== undefined) payload.height = Number(options.height)
       if (options.source) payload.source = options.source
+      if (options.app) payload.app = String(options.app)
+      if (options.window) payload.window = String(options.window)
       const res = await visual.visualRemember(payload, { env })
       if (parsed.json) {
         process.stdout.write(JSON.stringify(res, null, 2) + '\n')
@@ -597,14 +619,21 @@ async function runVisual(args, parsed) {
       const payload = {}
       if (options.filter !== undefined) payload.filter = options.filter
       if (options.limit !== undefined) payload.limit = Number(options.limit)
+      if (options.app) payload.app = String(options.app)
+      if (options.window) payload.window = String(options.window)
+      if (options.stale) payload.stale = true
       const res = await visual.visualList(payload, { env })
       if (parsed.json) {
         process.stdout.write(JSON.stringify(res, null, 2) + '\n')
       } else if (!res.items || !res.items.length) {
-        process.stdout.write(`visual_${res.backend || 'jev'} list: no memory entries (${res.memory_exemplars || 0} exemplars / ${res.memory_names || 0} names)${res.note ? ` — ${res.note}` : ''}\n`)
+        process.stdout.write(`visual_${res.backend || 'jev'} list: no memory entries (${res.memory_exemplars || 0} exemplars / ${res.memory_names || 0} names${res.memory_stale ? `, stale ${res.memory_stale}` : ''})${res.note ? ` — ${res.note}` : ''}\n`)
       } else {
-        const lines = [`visual_${res.backend || 'jev'} list: ${res.total} targets, ${res.memory_exemplars} exemplars / ${res.memory_names} names @ ${res.memory_path}`]
-        for (const item of res.items) lines.push(`  ${item.name} [${item.key}] exemplars=${item.exemplars} sources=${(item.sources || []).join(',')}`)
+        const lines = [`visual_${res.backend || 'jev'} list: ${res.total} targets, ${res.memory_exemplars} exemplars / ${res.memory_names} names${res.memory_stale ? ` (stale ${res.memory_stale})` : ''} ttl=${res.ttl_days ?? '?'}d @ ${res.memory_path}`]
+        for (const item of res.items) {
+          const scope = item.app || item.window ? ` scope=${item.app || '*'}/${item.window || '*'}` : ''
+          const stale = item.stale ? ' STALE' : ''
+          lines.push(`  ${item.name} [${item.key}]${scope} exemplars=${item.exemplars} uses=${item.uses ?? 0} sources=${(item.sources || []).join(',')}${stale}`)
+        }
         process.stdout.write(lines.join('\n') + '\n')
       }
       return
@@ -614,15 +643,35 @@ async function runVisual(args, parsed) {
       if (options['target-text']) payload.target_text = options['target-text']
       if (options.instruction) payload.instruction = options.instruction
       if (options.key) payload.key = options.key
+      if (options.app) payload.app = String(options.app)
+      if (options.window) payload.window = String(options.window)
       if (options.all) payload.all = true
-      if (!payload.target_text && !payload.instruction && !payload.key && !payload.all) {
-        throw new Error('visual forget requires --target-text <text>, --key <key> or --all')
+      if (!payload.target_text && !payload.instruction && !payload.key && !payload.app && !payload.window && !payload.all) {
+        throw new Error('visual forget requires --target-text <text>, --key <key>, --app <app>, --window <win> or --all')
       }
       const res = await visual.visualForget(payload, { env })
       if (parsed.json) {
         process.stdout.write(JSON.stringify(res, null, 2) + '\n')
       } else {
         process.stdout.write(`visual_${res.backend || 'jev'} forget: removed=${res.removed} → memory ${res.memory_exemplars} exemplars / ${res.memory_names} names @ ${res.memory_path}${res.note ? ` (${res.note})` : ''}\n`)
+      }
+      return
+    }
+    if (action === 'prune') {
+      const payload = {}
+      if (options['ttl-days'] !== undefined) payload.ttl_days = Number(options['ttl-days'])
+      if (options['max-per-name'] !== undefined) payload.max_per_name = Number(options['max-per-name'])
+      if (options['max-exemplars'] !== undefined) payload.max_exemplars = Number(options['max-exemplars'])
+      if (options.app) payload.app = String(options.app)
+      if (options.window) payload.window = String(options.window)
+      if (options['dry-run']) payload.dry_run = true
+      const res = await visual.visualPrune(payload, { env })
+      if (parsed.json) {
+        process.stdout.write(JSON.stringify(res, null, 2) + '\n')
+      } else if (res.note) {
+        process.stdout.write(`visual_${res.backend || 'jev'} prune: ${res.note}\n`)
+      } else {
+        process.stdout.write(`visual_${res.backend || 'jev'} prune: removed=${res.removed} (stale=${res.removed_stale} overflow=${res.removed_overflow})${res.dry_run ? ' [dry-run]' : ''} → memory ${res.memory_exemplars} exemplars / ${res.memory_names} names @ ${res.memory_path}\n`)
       }
       return
     }
@@ -649,7 +698,7 @@ async function runVisual(args, parsed) {
       }
       return
     }
-    throw new Error(`unknown visual action "${action}" (use: status | ground | remember | list | forget | export | import)`)
+    throw new Error(`unknown visual action "${action}" (use: status | ground | remember | list | forget | prune | export | import)`)
   } catch (error) {
     const message = error && error.message ? error.message : String(error)
     if (parsed.json) process.stdout.write(JSON.stringify({ ok: false, error: message }, null, 2) + '\n')

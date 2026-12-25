@@ -1,6 +1,6 @@
 {
   "name": "cua-rsi",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "CUA-RSI — Computer Use Agent with Recursive Self-Improvement. Remote-taught once, locally replayed for free: an MCP server + CLI that turn desktop tasks into versioned, self-tested window scripts, with RWKV-0.1B JEV decision heads for local routing.",
   "keywords": [
     "cua",
