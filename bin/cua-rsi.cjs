@@ -563,7 +563,8 @@ async function runVisual(args, parsed) {
           if (res.memory) lines.push(`  memory: seen=${res.memory.seen} exemplars=${res.memory.exemplars} names=${res.memory.names}`)
           if (res.vl_bbox) lines.push(`  vl_bbox=[${res.vl_bbox.join(', ')}] elapsed_ms=${res.elapsed_ms} raw="${String(res.raw_response || '').slice(0, 80)}"`)
           for (const cand of res.candidates || []) {
-            lines.push(`  #${cand.index} prob=${(cand.prob * 100).toFixed(1)}% center_px=[${cand.center_px.join(', ')}] bbox_px=[${cand.bbox_px.join(', ')}] text="${String(cand.ocr_text || '').slice(0, 80)}"`)
+            const src = cand.source ? ` source=${cand.source}` : ''
+            lines.push(`  #${cand.index} prob=${(cand.prob * 100).toFixed(1)}% center_px=[${cand.center_px.join(', ')}] bbox_px=[${cand.bbox_px.join(', ')}]${src} text="${String(cand.ocr_text || '').slice(0, 80)}"`)
           }
           process.stdout.write(lines.join('\n') + '\n')
         }
