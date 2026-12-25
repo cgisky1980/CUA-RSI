@@ -104,9 +104,9 @@ Environment:
   CUA_RSI_MODELS_DIR     JEV weight cache dir (default: ~/.cua/models)
   CUA_RSI_BIN_DIR        jev_hidden cache dir (default: ~/.cua/bin)
   CUA_RSI_JEV_EXTRACTOR  Override path to the rwkv-rsv jev_hidden binary
-  CUA_RSI_VISUAL_CMD     Full command line for visual_jev_runtime.py --serve (overrides auto-detect)
+  CUA_RSI_VISUAL_CMD     Full command line for visual_jev_runtime.py --serve (explicit; no uv auto-launch)
   CUA_RSI_VISUAL_SCRIPT  Path to visual_jev_runtime.py (default: sibling client/scripts/... when present)
-  CUA_RSI_VISUAL_PYTHON  Python executable for the visual JEV runtime
+  CUA_RSI_VISUAL_PYTHON  Explicit Python interpreter for the optional jev visual backend (default vl needs no Python/uv)
   CUA_RSI_VISUAL_VISION_DIR / CUA_RSI_VISUAL_CHECKPOINT / CUA_RSI_VISUAL_MEMORY
                          Visual JEV SigLIP2 dir / fusion checkpoint / exemplar memory npz
   CUA_RSI_VISUAL_THRESHOLD  Default needs-teacher confidence threshold (default 0.6)
