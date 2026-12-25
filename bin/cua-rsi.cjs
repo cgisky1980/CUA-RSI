@@ -74,6 +74,14 @@ Usage:
       (--bbox x0,y0,x1,y1 | --box-px x0,y0,x1,y1 | --click x,y [--width 48 --height 48])
       [--instruction <text>] [--source teacher] [--memory <npz>] [--json]
       Store a verified control crop as a visual exemplar (remote-teacher memory; no retrain).
+  cua-rsi visual list [--filter <text>] [--limit <n>] [--memory <npz>] [--json]
+      List stored visual memory targets (jev backend; vl keeps no exemplar memory).
+  cua-rsi visual forget (--target-text <text> | --key <key> | --all) [--memory <npz>] [--json]
+      Remove one target (or all) from visual memory.
+  cua-rsi visual export --out <npz> [--memory <npz>] [--json]
+      Export a copy of the visual memory file.
+  cua-rsi visual import --path <npz> [--mode merge|replace] [--memory <npz>] [--json]
+      Import visual exemplars (merge dedupes by crop vector).
   cua-rsi --help | --version
 
 Environment:
@@ -179,7 +187,7 @@ function parseCommand(argv) {
       if (!result.driver) throw new Error('--driver requires a path')
       continue
     }
-    const valueOption = /^--(text|hidden|head|extractor|app|pid|window-id|command|args|image|target-text|candidates|threshold|bbox|box-px|click|width|height|instruction|memory|source|max-candidates)(?:=(.*))?$/.exec(token)
+    const valueOption = /^--(text|hidden|head|extractor|app|pid|window-id|command|args|image|target-text|candidates|threshold|bbox|box-px|click|width|height|instruction|memory|source|max-candidates|path|out|mode|filter|limit|key)(?:=(.*))?$/.exec(token)
     if (valueOption) {
       let value = valueOption[2]
       if (value === undefined) {
@@ -200,6 +208,10 @@ function parseCommand(argv) {
     }
     if (token === '--allow-write') {
       result.allowWrite = true
+      continue
+    }
+    if (token === '--all') {
+      result.options.all = true
       continue
     }
     if (token === '--no-escalate') {
@@ -580,7 +592,63 @@ async function runVisual(args, parsed) {
       }
       return
     }
-    throw new Error(`unknown visual action "${action}" (use: status | ground | remember)`)
+    if (action === 'list') {
+      const payload = {}
+      if (options.filter !== undefined) payload.filter = options.filter
+      if (options.limit !== undefined) payload.limit = Number(options.limit)
+      const res = await visual.visualList(payload, { env })
+      if (parsed.json) {
+        process.stdout.write(JSON.stringify(res, null, 2) + '\n')
+      } else if (!res.items || !res.items.length) {
+        process.stdout.write(`visual_${res.backend || 'jev'} list: no memory entries (${res.memory_exemplars || 0} exemplars / ${res.memory_names || 0} names)${res.note ? ` — ${res.note}` : ''}\n`)
+      } else {
+        const lines = [`visual_${res.backend || 'jev'} list: ${res.total} targets, ${res.memory_exemplars} exemplars / ${res.memory_names} names @ ${res.memory_path}`]
+        for (const item of res.items) lines.push(`  ${item.name} [${item.key}] exemplars=${item.exemplars} sources=${(item.sources || []).join(',')}`)
+        process.stdout.write(lines.join('\n') + '\n')
+      }
+      return
+    }
+    if (action === 'forget') {
+      const payload = {}
+      if (options['target-text']) payload.target_text = options['target-text']
+      if (options.instruction) payload.instruction = options.instruction
+      if (options.key) payload.key = options.key
+      if (options.all) payload.all = true
+      if (!payload.target_text && !payload.instruction && !payload.key && !payload.all) {
+        throw new Error('visual forget requires --target-text <text>, --key <key> or --all')
+      }
+      const res = await visual.visualForget(payload, { env })
+      if (parsed.json) {
+        process.stdout.write(JSON.stringify(res, null, 2) + '\n')
+      } else {
+        process.stdout.write(`visual_${res.backend || 'jev'} forget: removed=${res.removed} → memory ${res.memory_exemplars} exemplars / ${res.memory_names} names @ ${res.memory_path}${res.note ? ` (${res.note})` : ''}\n`)
+      }
+      return
+    }
+    if (action === 'export') {
+      const out = options.out || options.path
+      if (!out) throw new Error('visual export requires --out <npz>')
+      const res = await visual.visualExport({ path: path.resolve(String(out)) }, { env })
+      if (parsed.json) {
+        process.stdout.write(JSON.stringify(res, null, 2) + '\n')
+      } else {
+        process.stdout.write(`visual_${res.backend || 'jev'} export: ${res.memory_exemplars} exemplars / ${res.memory_names} names → ${res.path}\n`)
+      }
+      return
+    }
+    if (action === 'import') {
+      if (!options.path) throw new Error('visual import requires --path <npz>')
+      const payload = { path: path.resolve(String(options.path)) }
+      if (options.mode) payload.mode = String(options.mode)
+      const res = await visual.visualImport(payload, { env })
+      if (parsed.json) {
+        process.stdout.write(JSON.stringify(res, null, 2) + '\n')
+      } else {
+        process.stdout.write(`visual_${res.backend || 'jev'} import: mode=${res.mode} added=${res.added} skipped=${res.skipped} → memory ${res.memory_exemplars} exemplars / ${res.memory_names} names @ ${res.memory_path}\n`)
+      }
+      return
+    }
+    throw new Error(`unknown visual action "${action}" (use: status | ground | remember | list | forget | export | import)`)
   } catch (error) {
     const message = error && error.message ? error.message : String(error)
     if (parsed.json) process.stdout.write(JSON.stringify({ ok: false, error: message }, null, 2) + '\n')
